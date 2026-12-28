@@ -208,7 +208,8 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         var topY: CGFloat
         if anchorToStatusButton, let btnRect = buttonScreenRect {
             originX = btnRect.midX - targetSize.width / 2
-            topY = btnRect.minY - 6
+            // Account for the 32pt transparent shadow buffer around the card so the visible card hugs the menu bar.
+            topY = btnRect.minY + 24
         } else {
             originX = panel.frame.origin.x
             topY = panel.frame.maxY

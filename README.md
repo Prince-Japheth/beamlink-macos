@@ -1,5 +1,7 @@
 # BeamLink — macOS
 
+![BeamLink — Mac ↔ Android. Anywhere. Zero cloud storage.](docs/banner.jpg)
+
 **End-to-end encrypted, zero-storage cross-device clipboard, media, ping, and screen-sharing bridge for macOS**, powered by **Supabase Realtime Broadcast & Presence** over TLS WebSockets (`wss://`) and peer-to-peer **WebRTC**. Sync text, screenshots, images, videos, and files — or mirror and control screens both ways — across **any network** with no shared Wi-Fi, no database persistence, and no plaintext leaving your devices.
 
 > Inspired by KDE Connect, built from scratch as an independent project for cross-network E2EE sync.

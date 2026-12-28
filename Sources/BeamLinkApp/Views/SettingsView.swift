@@ -18,6 +18,14 @@ public struct SettingsWindowView: View {
                     }
                 }
 
+            RemoteControlView(viewModel: viewModel)
+                .tabItem {
+                    HStack(spacing: 4) {
+                        IconsaxIcon("monitor", size: 14)
+                        Text("Remote")
+                    }
+                }
+
             SettingsView(viewModel: viewModel)
                 .tabItem {
                     HStack(spacing: 4) {

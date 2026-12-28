@@ -75,20 +75,6 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
         let videoTrack = factory.videoTrack(with: videoSource, trackId: "screen0")
         let sender = pc.add(videoTrack, streamIds: ["beamlink-screen"])
         self.localVideoSender = sender
-        // Prefer hardware VideoToolbox H.264 on the sender transceiver for crisp text at low latency
-        if let sender,
-           let transceiver = pc.transceivers.first(where: { $0.sender.senderId == sender.senderId }) {
-            let videoCodecs = factory.rtpSenderCapabilities(forKind: kRTCMediaStreamTrackKindVideo).codecs
-            let h264 = videoCodecs.filter { $0.name.uppercased() == "H264" }
-            let rtx = videoCodecs.filter { $0.name.uppercased() == "RTX" }
-            if !h264.isEmpty {
-                do {
-                    try transceiver.setCodecPreferences(h264 + rtx)
-                } catch {
-                    Self.logger.warning("setCodecPreferences(H264) failed: \(error.localizedDescription, privacy: .public)")
-                }
-            }
-        }
         applyHighQualitySenderParameters()
         self.localVideoSource = videoSource
         self.localVideoCapturer = videoCapturer
@@ -127,7 +113,7 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
         )
         self.capturer = screenCapturer
         do {
-            try await screenCapturer.start(maxWidth: 2560, fps: 30, captureAudio: captureAudio)
+            try await screenCapturer.start(maxWidth: 1920, fps: 30, captureAudio: captureAudio)
         } catch {
             await stopInternal(sendSignal: false)
             throw error

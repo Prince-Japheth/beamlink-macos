@@ -440,6 +440,12 @@ public final class AppViewModel: ObservableObject {
                     sound: false
                 )
             }
+        case .transferCancelled(let id, _):
+            lastNotifiedProgress.removeValue(forKey: id)
+            let cancelledName = activeTransfers.first(where: { $0.id == id })?.fileName
+            activeTransfers.removeAll { $0.id == id }
+            notifications.dismissTransferNotification(id: id)
+            lastFeedback = cancelledName != nil ? "Cancelled \(cancelledName!)." : "Transfer cancelled."
         case .transferFailed(let id, let reason):
             lastNotifiedProgress.removeValue(forKey: id)
             let failedName = activeTransfers.first(where: { $0.id == id })?.fileName ?? "Transfer"

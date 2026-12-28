@@ -346,17 +346,109 @@ EOF
   fi
 fi
 
+# Build & embed macOS Share Extension (shows BeamLink in AirDrop / Share menu)
+SHARE_SRC="$ROOT/Sources/BeamLinkShare/ShareViewController.swift"
+if [ -f "$SHARE_SRC" ] && [ -d "$(xcrun --sdk macosx --show-sdk-path 2>/dev/null || true)" ]; then
+  echo "Building BeamLinkShare.appex (Share Menu extension)..."
+  SHARE_DIR="$CONTENTS_DIR/PlugIns/BeamLinkShare.appex"
+  SHARE_MACOS="$SHARE_DIR/Contents/MacOS"
+  mkdir -p "$SHARE_MACOS"
+
+  SDK_PATH="$(xcrun --sdk macosx --show-sdk-path)"
+  ARCH="$(uname -m)"
+  if [ "$ARCH" = "x86_64" ]; then
+    SHARE_TARGET="x86_64-apple-macosx14.0"
+  else
+    SHARE_TARGET="arm64-apple-macosx14.0"
+  fi
+
+  if xcrun swiftc \
+      -O \
+      -application-extension \
+      -sdk "$SDK_PATH" \
+      -target "$SHARE_TARGET" \
+      -module-name BeamLinkShare \
+      -Xlinker -e -Xlinker _NSExtensionMain \
+      -framework AppKit \
+      -framework Foundation \
+      -framework UniformTypeIdentifiers \
+      "$SHARE_SRC" \
+      -o "$SHARE_MACOS/BeamLinkShare"; then
+    cat > "$SHARE_DIR/Contents/Info.plist" << EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleDisplayName</key>
+  <string>BeamLink</string>
+  <key>CFBundleExecutable</key>
+  <string>BeamLinkShare</string>
+  <key>CFBundleIdentifier</key>
+  <string>com.beamlink.macos.share</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>BeamLink</string>
+  <key>CFBundlePackageType</key>
+  <string>XPC!</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.0.0</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>14.0</string>
+  <key>NSExtension</key>
+  <dict>
+    <key>NSExtensionAttributes</key>
+    <dict>
+      <key>NSExtensionActivationRule</key>
+      <dict>
+        <key>NSExtensionActivationSupportsFileWithMaxCount</key>
+        <integer>50</integer>
+        <key>NSExtensionActivationSupportsImageWithMaxCount</key>
+        <integer>50</integer>
+        <key>NSExtensionActivationSupportsMovieWithMaxCount</key>
+        <integer>50</integer>
+        <key>NSExtensionActivationSupportsText</key>
+        <true/>
+        <key>NSExtensionActivationSupportsWebURLWithMaxCount</key>
+        <integer>10</integer>
+      </dict>
+    </dict>
+    <key>NSExtensionPointIdentifier</key>
+    <string>com.apple.share-services</string>
+    <key>NSExtensionPrincipalClass</key>
+    <string>ShareViewController</string>
+  </dict>
+</dict>
+</plist>
+EOF
+  else
+    echo "Warning: BeamLinkShare.appex compile failed; continuing without Share extension."
+    rm -rf "$SHARE_DIR"
+  fi
+fi
+
 SIGN_ID="$(security find-identity -p codesigning 2>/dev/null | grep 'BeamLink Local Dev' | head -n 1 | awk '{print $2}')"
 if [ -n "$SIGN_ID" ]; then
   if [ -d "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex" ]; then
     echo "Signing BeamLinkControls.appex with BeamLink Local Dev (${SIGN_ID})..."
     codesign --force --sign "$SIGN_ID" "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex"
   fi
+  if [ -d "$CONTENTS_DIR/PlugIns/BeamLinkShare.appex" ]; then
+    echo "Signing BeamLinkShare.appex with BeamLink Local Dev (${SIGN_ID})..."
+    codesign --force --sign "$SIGN_ID" "$CONTENTS_DIR/PlugIns/BeamLinkShare.appex"
+  fi
   echo "Signing ${APP_DIR} with BeamLink Local Dev (${SIGN_ID})..."
   codesign --force --deep --sign "$SIGN_ID" "$APP_DIR"
 else
   if [ -d "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex" ]; then
     codesign --force --sign - "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex"
+  fi
+  if [ -d "$CONTENTS_DIR/PlugIns/BeamLinkShare.appex" ]; then
+    codesign --force --sign - "$CONTENTS_DIR/PlugIns/BeamLinkShare.appex"
   fi
   echo "Ad-hoc signing ${APP_DIR}..."
   codesign --force --deep --sign - "$APP_DIR"

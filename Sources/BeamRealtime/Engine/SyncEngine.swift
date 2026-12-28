@@ -27,6 +27,9 @@ public actor SyncEngine {
     private var preferences = SyncPreferences()
     private var peers: [String: PairedDevice] = [:]
     private var eventLoopTask: Task<Void, Never>?
+    private var watchdogTask: Task<Void, Never>?
+    private var sendWaiters: [CheckedContinuation<Void, Never>] = []
+    private var isSendingFile = false
 
     private nonisolated let continuation: AsyncStream<SyncEvent>.Continuation
     public nonisolated let events: AsyncStream<SyncEvent>
@@ -70,16 +73,38 @@ public actor SyncEngine {
                 }
             }
         }
+        if watchdogTask == nil {
+            watchdogTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    guard !Task.isCancelled, let self else { return }
+                    await self.runWatchdogTick()
+                }
+            }
+        }
 
         let pKey = keys.presenceKey(for: deviceId)
         await client.start(config: config, channelTopic: keys.channelTopic, presenceKey: pKey)
     }
 
     public func stop() async {
+        watchdogTask?.cancel()
+        watchdogTask = nil
         await client.stop()
         derivedKeys = nil
         peers.removeAll()
         continuation.yield(.connectionState(.unpaired, detail: nil))
+    }
+
+    private func runWatchdogTick() async {
+        let (acks, timedOut) = await receiver.pollStalledSessions()
+        for ack in acks {
+            try? await sendControl(.transferAck(ack))
+        }
+        for id in timedOut {
+            continuation.yield(.transferFailed(id: id, reason: "Transfer timed out (connection interrupted)."))
+            try? await sendControl(.transferCancel(TransferCancelPayload(transferId: id, reason: "Timed out")))
+        }
     }
 
     public func sendPing(message: String = "Ping from \(Host.current().localizedName ?? "Mac")") async {
@@ -152,6 +177,8 @@ public actor SyncEngine {
         )))
 
         do {
+            await acquireSendLock()
+            defer { releaseSendLock() }
             try await sender.send(
                 spec: spec,
                 keys: keys,
@@ -183,6 +210,25 @@ public actor SyncEngine {
             await receiver.cancel(transferId: id)
         }
         try? await sendControl(.transferCancel(TransferCancelPayload(transferId: id, reason: "Cancelled by user")))
+    }
+
+    private func acquireSendLock() async {
+        if !isSendingFile {
+            isSendingFile = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            sendWaiters.append(continuation)
+        }
+    }
+
+    private func releaseSendLock() {
+        if !sendWaiters.isEmpty {
+            let next = sendWaiters.removeFirst()
+            next.resume()
+        } else {
+            isSendingFile = false
+        }
     }
 
     private func sendControl(_ message: ControlMessage) async throws {

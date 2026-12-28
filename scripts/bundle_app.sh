@@ -130,8 +130,14 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
 </plist>
 EOF
 
-echo "Ad-hoc signing ${APP_DIR}..."
-codesign --force --deep --sign - "$APP_DIR"
+SIGN_ID="$(security find-identity -p codesigning 2>/dev/null | grep 'BeamLink Local Dev' | head -n 1 | awk '{print $2}')"
+if [ -n "$SIGN_ID" ]; then
+  echo "Signing ${APP_DIR} with BeamLink Local Dev (${SIGN_ID})..."
+  codesign --force --deep --sign "$SIGN_ID" "$APP_DIR"
+else
+  echo "Ad-hoc signing ${APP_DIR}..."
+  codesign --force --deep --sign - "$APP_DIR"
+fi
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_DIR" 2>/dev/null || true
 /System/Library/CoreServices/pbs -update 2>/dev/null || true
 echo "Done: ${APP_DIR}"

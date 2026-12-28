@@ -17,6 +17,7 @@ public enum SyncEvent: Sendable {
     case rtcAnswerReceived(from: String, payload: RtcAnswerPayload)
     case rtcIceReceived(from: String, payload: RtcIcePayload)
     case screenShareStopped(from: String, payload: ScreenShareStopPayload)
+    case screenShareRequested(from: String, payload: ScreenShareRequestPayload)
     case statusError(String)
 }
 
@@ -130,6 +131,10 @@ public actor SyncEngine {
 
     public func sendScreenShareStop(_ payload: ScreenShareStopPayload) async {
         try? await sendControl(.screenShareStop(payload))
+    }
+
+    public func sendScreenShareRequest(_ payload: ScreenShareRequestPayload = ScreenShareRequestPayload()) async {
+        try? await sendControl(.screenShareRequest(payload))
     }
 
     public func sendClipboardText(_ text: String, forceNotify: Bool = false) async {
@@ -393,6 +398,8 @@ public actor SyncEngine {
             continuation.yield(.rtcIceReceived(from: senderName, payload: ice))
         case .screenShareStop(let stop):
             continuation.yield(.screenShareStopped(from: senderName, payload: stop))
+        case .screenShareRequest(let req):
+            continuation.yield(.screenShareRequested(from: senderName, payload: req))
         }
     }
 

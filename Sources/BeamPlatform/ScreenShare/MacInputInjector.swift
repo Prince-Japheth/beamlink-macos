@@ -32,6 +32,49 @@ public enum MacInputInjector {
             postMouse(.mouseMoved, at: point, button: .left)
             postMouse(.leftMouseDown, at: point, button: .left)
             postMouse(.leftMouseUp, at: point, button: .left)
+        case "cursor":
+            postMouse(.mouseMoved, at: point, button: .left)
+        case "cursor_delta":
+            let cur = currentMousePoint()
+            let next = CGPoint(
+                x: max(bounds.minX, min(bounds.maxX - 1, cur.x + event.dx)),
+                y: max(bounds.minY, min(bounds.maxY - 1, cur.y + event.dy))
+            )
+            postMouse(.mouseMoved, at: next, button: .left)
+        case "left_click":
+            let cur = currentMousePoint()
+            postMouse(.leftMouseDown, at: cur, button: .left)
+            postMouse(.leftMouseUp, at: cur, button: .left)
+        case "double_click":
+            let cur = currentMousePoint()
+            if let d1 = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: cur, mouseButton: .left),
+               let u1 = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: cur, mouseButton: .left),
+               let d2 = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: cur, mouseButton: .left),
+               let u2 = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: cur, mouseButton: .left) {
+                d1.setIntegerValueField(.mouseEventClickState, value: 1)
+                u1.setIntegerValueField(.mouseEventClickState, value: 1)
+                d2.setIntegerValueField(.mouseEventClickState, value: 2)
+                u2.setIntegerValueField(.mouseEventClickState, value: 2)
+                d1.post(tap: .cghidEventTap)
+                u1.post(tap: .cghidEventTap)
+                d2.post(tap: .cghidEventTap)
+                u2.post(tap: .cghidEventTap)
+            }
+        case "right_click_here":
+            let cur = currentMousePoint()
+            postMouse(.rightMouseDown, at: cur, button: .right)
+            postMouse(.rightMouseUp, at: cur, button: .right)
+        case "down_here":
+            postMouse(.leftMouseDown, at: currentMousePoint(), button: .left)
+        case "up_here":
+            postMouse(.leftMouseUp, at: currentMousePoint(), button: .left)
+        case "drag_delta":
+            let cur = currentMousePoint()
+            let next = CGPoint(
+                x: max(bounds.minX, min(bounds.maxX - 1, cur.x + event.dx)),
+                y: max(bounds.minY, min(bounds.maxY - 1, cur.y + event.dy))
+            )
+            postMouse(.leftMouseDragged, at: next, button: .left)
         case "right_click":
             postMouse(.mouseMoved, at: point, button: .right)
             postMouse(.rightMouseDown, at: point, button: .right)
@@ -43,6 +86,9 @@ public enum MacInputInjector {
             postMouse(.leftMouseDragged, at: point, button: .left)
         case "up":
             postMouse(.leftMouseUp, at: point, button: .left)
+        case "media":
+            guard let action = event.key?.lowercased() else { return }
+            postMediaKey(action)
         case "scroll":
             let rawY = event.dy * 18.0
             let rawX = event.dx * 18.0
@@ -86,6 +132,43 @@ public enum MacInputInjector {
         }
     }
 
+    private static func currentMousePoint() -> CGPoint {
+        CGEvent(source: nil)?.location ?? .zero
+    }
+
+    private static func postMediaKey(_ action: String) {
+        let keyType: Int32?
+        switch action {
+        case "play_pause": keyType = 16 // NX_KEYTYPE_PLAY
+        case "next": keyType = 17       // NX_KEYTYPE_NEXT
+        case "previous": keyType = 18   // NX_KEYTYPE_PREVIOUS
+        case "volume_up": keyType = 0   // NX_KEYTYPE_SOUND_UP
+        case "volume_down": keyType = 1 // NX_KEYTYPE_SOUND_DOWN
+        case "mute": keyType = 7        // NX_KEYTYPE_MUTE
+        default: keyType = nil
+        }
+        guard let key = keyType else { return }
+        func send(_ down: Bool) {
+            let flags = down ? 0x0a00 : 0x0b00
+            let data1 = Int((key << 16) | Int32(flags))
+            guard let ev = NSEvent.otherEvent(
+                with: .systemDefined,
+                location: .zero,
+                modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(flags)),
+                timestamp: 0,
+                windowNumber: 0,
+                context: nil,
+                subtype: 8,
+                data1: data1,
+                data2: -1
+            ) else { return }
+            ev.cgEvent?.post(tap: .cghidEventTap)
+        }
+        send(true)
+        send(false)
+        logger.info("Injected media key: \(action, privacy: .public)")
+    }
+
     private static func postMouse(_ type: CGEventType, at point: CGPoint, button: CGMouseButton) {
         CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: button)?
             .post(tap: .cghidEventTap)
@@ -101,7 +184,13 @@ public enum MacInputInjector {
         guard ensureAccessibilityPermission(prompt: false) else { return false }
         let systemWide = AXUIElementCreateSystemWide()
         var focusedRef: CFTypeRef?
-        let status = AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedRef)
+        var status = AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedRef)
+        if status != .success || focusedRef == nil {
+            if let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier {
+                let appEl = AXUIElementCreateApplication(pid)
+                status = AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute as CFString, &focusedRef)
+            }
+        }
         guard status == .success, let focused = focusedRef else { return false }
         let element = focused as! AXUIElement
 

@@ -80,15 +80,8 @@ public final class AppViewModel: ObservableObject {
         Task { await reconnectEngine() }
     }
 
-    public var menuBarIconName: String {
-        switch connectionState {
-        case .connected:
-            return peers.isEmpty ? "laptopcomputer.and.iphone" : "checkmark.circle.fill"
-        case .connecting, .reconnecting:
-            return "arrow.triangle.2.circlepath"
-        case .unconfigured, .unpaired, .error:
-            return "wifi.slash"
-        }
+    public var menuBarImage: NSImage {
+        MenuBarIconRenderer.render(state: connectionState, hasPeers: !peers.isEmpty)
     }
 
     public func toggleAutoSync(_ enabled: Bool) {

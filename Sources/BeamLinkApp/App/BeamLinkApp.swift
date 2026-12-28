@@ -49,7 +49,7 @@ struct BeamLinkApp: App {
 
         Window("BeamLink", id: "settings") {
             SettingsWindowView(viewModel: viewModel)
-                .frame(minWidth: 500, minHeight: 520)
+                .frame(width: 560, height: 410)
                 .onAppear {
                     appDelegate.bind(viewModel: viewModel)
                 }

@@ -60,12 +60,7 @@ public struct MenuBarPopoverView: View {
         }
         .padding(14)
         .frame(width: 340)
-        .background(Color(nsColor: .windowBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.primary.opacity(0.14), lineWidth: 1)
-        )
+        .beamLiquidGlass(cornerRadius: 16)
         .background(PopoverWindowConfigurator())
         .onChange(of: viewModel.shouldOpenScreenShareWindow) { _, shouldOpen in
             if shouldOpen {
@@ -74,6 +69,12 @@ public struct MenuBarPopoverView: View {
                 viewModel.shouldOpenScreenShareWindow = false
             }
         }
+    }
+
+    private func glassButtonBackground(cornerRadius: CGFloat = 8) -> some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .fill(Color.clear)
+            .beamInteractiveGlass(cornerRadius: cornerRadius)
     }
 
     private var headerSection: some View {
@@ -332,9 +333,47 @@ private struct PopoverWindowConfigurator: NSViewRepresentable {
         if let frameView = window.contentView?.superview {
             frameView.wantsLayer = true
             frameView.layer?.backgroundColor = NSColor.clear.cgColor
-            frameView.layer?.cornerRadius = 14
+            frameView.layer?.cornerRadius = 16
             frameView.layer?.masksToBounds = true
         }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func beamLiquidGlass(cornerRadius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            self.glassEffect(.regular, in: shape)
+        } else {
+            self
+                .background(.ultraThinMaterial, in: shape)
+                .overlay(shape.stroke(Color.primary.opacity(0.14), lineWidth: 1))
+        }
+        #else
+        self
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(shape.stroke(Color.primary.opacity(0.14), lineWidth: 1))
+        #endif
+    }
+
+    @ViewBuilder
+    func beamInteractiveGlass(cornerRadius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            self.glassEffect(.regular.interactive(), in: shape)
+        } else {
+            self
+                .background(Color.primary.opacity(0.08), in: shape)
+                .overlay(shape.stroke(Color.primary.opacity(0.14), lineWidth: 1))
+        }
+        #else
+        self
+            .background(Color.primary.opacity(0.08), in: shape)
+            .overlay(shape.stroke(Color.primary.opacity(0.14), lineWidth: 1))
+        #endif
     }
 }
 

@@ -1,4 +1,5 @@
 import AppKit
+import BeamCore
 import BeamPlatform
 import SwiftUI
 import WebRTC
@@ -19,6 +20,11 @@ public struct ScreenShareViewerWindow: View {
                 Text(viewModel.screenShareStatus)
                     .font(.subheadline.weight(.medium))
                 Spacer()
+                if viewModel.screenShareRole == .viewing {
+                    Text("Click or drag to control Android")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Button {
                     viewModel.toggleRemoteAudioMute()
                 } label: {
@@ -40,15 +46,17 @@ public struct ScreenShareViewerWindow: View {
             Divider()
 
             if let track = viewModel.remoteVideoTrack {
-                RTCVideoViewWrapper(videoTrack: track)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.black)
+                InteractiveRTCVideoView(videoTrack: track) { event in
+                    viewModel.sendRemoteControl(event)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.black)
             } else {
                 VStack(spacing: 8) {
                     IconsaxIcon("monitor", size: 32)
                         .foregroundStyle(.secondary)
                     Text(viewModel.screenShareRole == .sharing
-                         ? "Sharing your Mac screen to Android"
+                         ? "Sharing your Mac screen to Android (remote control active)"
                          : "Waiting for remote video stream...")
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -61,35 +69,93 @@ public struct ScreenShareViewerWindow: View {
     }
 }
 
-private struct RTCVideoViewWrapper: NSViewRepresentable {
-    let videoTrack: RTCVideoTrack
+private final class ControllableVideoContainer: NSView {
+    let videoView = RTCMTLNSVideoView()
+    var onControl: ((RemoteControlEvent) -> Void)?
+    private var dragStart: CGPoint?
 
-    func makeNSView(context: Context) -> RTCMTLNSVideoView {
-        let view = RTCMTLNSVideoView()
-        videoTrack.add(view)
-        context.coordinator.currentTrack = videoTrack
-        return view
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        videoView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(videoView)
+        NSLayoutConstraint.activate([
+            videoView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            videoView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            videoView.topAnchor.constraint(equalTo: topAnchor),
+            videoView.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
     }
 
-    func updateNSView(_ nsView: RTCMTLNSVideoView, context: Context) {
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private func normalizedPoint(for event: NSEvent) -> (Double, Double) {
+        let loc = convert(event.locationInWindow, from: nil)
+        let w = max(1.0, bounds.width)
+        let h = max(1.0, bounds.height)
+        let nx = max(0.0, min(1.0, loc.x / w))
+        let ny = max(0.0, min(1.0, 1.0 - (loc.y / h)))
+        return (nx, ny)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let (nx, ny) = normalizedPoint(for: event)
+        dragStart = CGPoint(x: nx, y: ny)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let (x2, y2) = normalizedPoint(for: event)
+        guard let start = dragStart else { return }
+        dragStart = nil
+        let dist = hypot(x2 - start.x, y2 - start.y)
+        if dist < 0.015 {
+            onControl?(RemoteControlEvent(kind: "tap", x: x2, y: y2))
+        } else {
+            onControl?(RemoteControlEvent(kind: "swipe", x: start.x, y: start.y, x2: x2, y2: y2))
+        }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        let (nx, ny) = normalizedPoint(for: event)
+        let dy = event.scrollingDeltaY > 0 ? 0.18 : -0.18
+        onControl?(RemoteControlEvent(
+            kind: "swipe",
+            x: nx,
+            y: max(0.1, min(0.9, ny)),
+            x2: nx,
+            y2: max(0.05, min(0.95, ny + dy))
+        ))
+    }
+}
+
+private struct InteractiveRTCVideoView: NSViewRepresentable {
+    let videoTrack: RTCVideoTrack
+    let onControl: (RemoteControlEvent) -> Void
+
+    func makeNSView(context: Context) -> ControllableVideoContainer {
+        let container = ControllableVideoContainer()
+        container.onControl = onControl
+        videoTrack.add(container.videoView)
+        context.coordinator.currentTrack = videoTrack
+        return container
+    }
+
+    func updateNSView(_ nsView: ControllableVideoContainer, context: Context) {
+        nsView.onControl = onControl
         if context.coordinator.currentTrack !== videoTrack {
-            context.coordinator.currentTrack?.remove(nsView)
-            videoTrack.add(nsView)
+            context.coordinator.currentTrack?.remove(nsView.videoView)
+            videoTrack.add(nsView.videoView)
             context.coordinator.currentTrack = videoTrack
         }
     }
 
-    static func dismantleNSView(_ nsView: RTCMTLNSVideoView, coordinator: Coordinator) {
-        coordinator.currentTrack?.remove(nsView)
+    static func dismantleNSView(_ nsView: ControllableVideoContainer, coordinator: Coordinator) {
+        coordinator.currentTrack?.remove(nsView.videoView)
         coordinator.currentTrack = nil
     }
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     final class Coordinator {
         var currentTrack: RTCVideoTrack?
     }
 }
-

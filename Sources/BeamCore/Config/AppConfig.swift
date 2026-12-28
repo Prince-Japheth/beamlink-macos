@@ -96,7 +96,7 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
         downloadsFolderPath: String = SyncPreferences.defaultDownloadsPath,
         liquidGlassEnabled: Bool = true,
         liquidGlassStyle: LiquidGlassStyle = .clear,
-        liquidGlassModularLayout: Bool = true,
+        liquidGlassModularLayout: Bool = false,
         liquidGlassTintOpacity: Double = 0.0,
         turnUrl: String = "",
         turnUsername: String = "",
@@ -135,7 +135,7 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
             liquidGlassStyle = decodedEnabled ? .clear : .off
             liquidGlassEnabled = decodedEnabled
         }
-        liquidGlassModularLayout = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassModularLayout) ?? true
+        liquidGlassModularLayout = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassModularLayout) ?? false
         let decodedTint = try c.decodeIfPresent(Double.self, forKey: .liquidGlassTintOpacity) ?? 0.0
         liquidGlassTintOpacity = min(0.35, max(0.0, decodedTint))
         turnUrl = try c.decodeIfPresent(String.self, forKey: .turnUrl) ?? ""

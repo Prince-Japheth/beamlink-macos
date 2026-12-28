@@ -89,7 +89,7 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
     public init(
         autoSyncEnabled: Bool = true,
         syncText: Bool = true,
-        syncImages: Bool = true,
+        syncImages: Bool = false,
         syncFiles: Bool = true,
         maxAutoSyncMB: Int = 25,
         maxTransferMB: Int = 250,
@@ -122,7 +122,7 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         autoSyncEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoSyncEnabled) ?? true
         syncText = try c.decodeIfPresent(Bool.self, forKey: .syncText) ?? true
-        syncImages = try c.decodeIfPresent(Bool.self, forKey: .syncImages) ?? true
+        syncImages = try c.decodeIfPresent(Bool.self, forKey: .syncImages) ?? false
         syncFiles = try c.decodeIfPresent(Bool.self, forKey: .syncFiles) ?? true
         maxAutoSyncMB = try c.decodeIfPresent(Int.self, forKey: .maxAutoSyncMB) ?? 25
         maxTransferMB = try c.decodeIfPresent(Int.self, forKey: .maxTransferMB) ?? 250

@@ -24,6 +24,9 @@ final class BeamLinkAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         bind(viewModel: viewModel)
         statusBarController = StatusBarController(viewModel: viewModel)
+        viewModel.onOpenPanelRequested = { [weak self] in
+            self?.statusBarController?.openPanel()
+        }
         controlObserver = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.beamlink.macos.control"),
             object: nil,

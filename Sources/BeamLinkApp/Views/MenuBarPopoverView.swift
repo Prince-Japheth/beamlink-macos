@@ -123,27 +123,50 @@ public struct MenuBarPopoverView: View {
     }
 
     private var quickActionsSection: some View {
-        HStack(spacing: 8) {
-            Button {
-                viewModel.sendClipboardNow()
-            } label: {
-                HStack(spacing: 6) {
-                    IconsaxIcon("clipboard-export", size: 15)
-                    Text("Send Clipboard")
-                        .font(.subheadline.weight(.medium))
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Button {
+                    viewModel.sendClipboardNow()
+                } label: {
+                    HStack(spacing: 6) {
+                        IconsaxIcon("clipboard-export", size: 15)
+                        Text("Send Clipboard")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                    .background(Color.primary.opacity(0.09))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7)
+                            .stroke(Color.primary.opacity(0.14), lineWidth: 1)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                    .contentShape(RoundedRectangle(cornerRadius: 7))
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 7)
-                .background(Color.primary.opacity(0.09))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7)
-                        .stroke(Color.primary.opacity(0.14), lineWidth: 1)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 7))
-                .contentShape(RoundedRectangle(cornerRadius: 7))
+                .buttonStyle(.plain)
+                .help("Send current Mac clipboard to paired device")
+
+                Button {
+                    viewModel.requestPhoneClipboard()
+                } label: {
+                    HStack(spacing: 6) {
+                        IconsaxIcon("clipboard-text", size: 15)
+                        Text("Get Phone Clip")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                    .background(Color.primary.opacity(0.09))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7)
+                            .stroke(Color.primary.opacity(0.14), lineWidth: 1)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                    .contentShape(RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+                .help("Pull the latest clipboard item from your Android phone")
             }
-            .buttonStyle(.plain)
-            .help("Send current Mac clipboard to paired device")
 
             Button {
                 viewModel.pickAndSendFile()

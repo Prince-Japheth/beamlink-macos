@@ -431,27 +431,36 @@ EOF
   fi
 fi
 
+CONTROLS_ENT="$ROOT/Sources/BeamLinkControls/BeamLinkControls.entitlements"
+SHARE_ENT="$ROOT/Sources/BeamLinkShare/BeamLinkShare.entitlements"
 SIGN_ID="$(security find-identity -p codesigning 2>/dev/null | grep 'BeamLink Local Dev' | head -n 1 | awk '{print $2}')"
 if [ -n "$SIGN_ID" ]; then
   if [ -d "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex" ]; then
-    echo "Signing BeamLinkControls.appex with BeamLink Local Dev (${SIGN_ID})..."
-    codesign --force --sign "$SIGN_ID" "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex"
+    echo "Signing BeamLinkControls.appex (sandboxed) with BeamLink Local Dev (${SIGN_ID})..."
+    codesign --force --sign "$SIGN_ID" --entitlements "$CONTROLS_ENT" "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex"
   fi
   if [ -d "$CONTENTS_DIR/PlugIns/BeamLinkShare.appex" ]; then
-    echo "Signing BeamLinkShare.appex with BeamLink Local Dev (${SIGN_ID})..."
-    codesign --force --sign "$SIGN_ID" "$CONTENTS_DIR/PlugIns/BeamLinkShare.appex"
+    echo "Signing BeamLinkShare.appex (sandboxed) with BeamLink Local Dev (${SIGN_ID})..."
+    codesign --force --sign "$SIGN_ID" --entitlements "$SHARE_ENT" "$CONTENTS_DIR/PlugIns/BeamLinkShare.appex"
   fi
+  # Sign outer app WITHOUT --deep so the sandboxed appex entitlements stay intact!
   echo "Signing ${APP_DIR} with BeamLink Local Dev (${SIGN_ID})..."
-  codesign --force --deep --sign "$SIGN_ID" "$APP_DIR"
+  if [ -d "$CONTENTS_DIR/Frameworks/WebRTC.framework" ]; then
+    codesign --force --sign "$SIGN_ID" "$CONTENTS_DIR/Frameworks/WebRTC.framework"
+  fi
+  codesign --force --sign "$SIGN_ID" "$APP_DIR"
 else
   if [ -d "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex" ]; then
-    codesign --force --sign - "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex"
+    codesign --force --sign - --entitlements "$CONTROLS_ENT" "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex"
   fi
   if [ -d "$CONTENTS_DIR/PlugIns/BeamLinkShare.appex" ]; then
-    codesign --force --sign - "$CONTENTS_DIR/PlugIns/BeamLinkShare.appex"
+    codesign --force --sign - --entitlements "$SHARE_ENT" "$CONTENTS_DIR/PlugIns/BeamLinkShare.appex"
+  fi
+  if [ -d "$CONTENTS_DIR/Frameworks/WebRTC.framework" ]; then
+    codesign --force --sign - "$CONTENTS_DIR/Frameworks/WebRTC.framework"
   fi
   echo "Ad-hoc signing ${APP_DIR}..."
-  codesign --force --deep --sign - "$APP_DIR"
+  codesign --force --sign - "$APP_DIR"
 fi
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_DIR" 2>/dev/null || true
 /System/Library/CoreServices/pbs -update 2>/dev/null || true

@@ -120,14 +120,9 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
 
     public func showTransferProgress(id: String, title: String, body: String, progress: Double) {
         guard isAppBundle else { return }
-        let clamped = min(1.0, max(0.0, progress))
-        let pct = Int((clamped * 100.0).rounded())
-        let filled = Int((clamped * 10.0).rounded())
-        let bar = String(repeating: "█", count: filled) + String(repeating: "░", count: max(0, 10 - filled))
-
         let content = UNMutableNotificationContent()
         content.title = title
-        content.body = "\(bar) \(pct)% • \(body)"
+        content.body = body
         content.interruptionLevel = .active
 
         let req = UNNotificationRequest(

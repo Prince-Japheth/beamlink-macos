@@ -29,7 +29,7 @@ public actor SupabaseRealtimeClient {
     private var reconnectAttempt = 0
     private var presenceKeys: Set<String> = []
 
-    private var eventContinuation: AsyncStream<RealtimeEvent>.Continuation?
+    private nonisolated let eventContinuation: AsyncStream<RealtimeEvent>.Continuation
     public nonisolated let events: AsyncStream<RealtimeEvent>
 
     public init() {
@@ -38,10 +38,8 @@ public actor SupabaseRealtimeClient {
         cfg.timeoutIntervalForRequest = 30
         self.session = URLSession(configuration: cfg)
 
-        var cont: AsyncStream<RealtimeEvent>.Continuation?
-        self.events = AsyncStream { continuation in
-            cont = continuation
-        }
+        let (stream, cont) = AsyncStream.makeStream(of: RealtimeEvent.self)
+        self.events = stream
         self.eventContinuation = cont
     }
 
@@ -69,7 +67,7 @@ public actor SupabaseRealtimeClient {
         webSocketTask?.cancel(with: .normalClosure, reason: nil)
         webSocketTask = nil
         presenceKeys.removeAll()
-        eventContinuation?.yield(.disconnected("stopped"))
+        eventContinuation.yield(.disconnected("stopped"))
     }
 
     public func sendBroadcast(event: String, payloadObject: [String: Any]) async throws {
@@ -118,7 +116,7 @@ public actor SupabaseRealtimeClient {
               let url = config.realtimeWebSocketURL,
               let topic = channelTopic,
               let presenceKey else {
-            eventContinuation?.yield(.error("Invalid Supabase Realtime WSS URL."))
+            eventContinuation.yield(.error("Invalid Supabase Realtime WSS URL."))
             return
         }
 
@@ -126,7 +124,7 @@ public actor SupabaseRealtimeClient {
         task.maximumMessageSize = 4 * 1024 * 1024
         self.webSocketTask = task
         task.resume()
-        eventContinuation?.yield(.connected)
+        eventContinuation.yield(.connected)
 
         receiveTask = Task { [weak self] in
             await self?.receiveLoop(task: task)
@@ -197,11 +195,11 @@ public actor SupabaseRealtimeClient {
                 if frame.topic.hasPrefix("realtime:") && status == "ok" && !isJoined {
                     isJoined = true
                     reconnectAttempt = 0
-                    eventContinuation?.yield(.joined)
+                    eventContinuation.yield(.joined)
                 } else if status == "error" {
                     let msg = String(describing: frame.payload["response"] ?? "join error")
                     if !frame.topic.hasPrefix("phoenix") {
-                        eventContinuation?.yield(.error("Realtime error: \(msg)"))
+                        eventContinuation.yield(.error("Realtime error: \(msg)"))
                     }
                 }
             }
@@ -211,10 +209,10 @@ public actor SupabaseRealtimeClient {
                   let data = try? JSONSerialization.data(withJSONObject: inner, options: []) else {
                 return
             }
-            eventContinuation?.yield(.broadcast(event: eventName, payloadJSON: data))
+            eventContinuation.yield(.broadcast(event: eventName, payloadJSON: data))
         case "presence_state":
             presenceKeys = Set(frame.payload.keys)
-            eventContinuation?.yield(.presenceChanged(onlineKeys: presenceKeys))
+            eventContinuation.yield(.presenceChanged(onlineKeys: presenceKeys))
         case "presence_diff":
             if let joins = frame.payload["joins"] as? [String: Any] {
                 presenceKeys.formUnion(joins.keys)
@@ -222,7 +220,7 @@ public actor SupabaseRealtimeClient {
             if let leaves = frame.payload["leaves"] as? [String: Any] {
                 presenceKeys.subtract(leaves.keys)
             }
-            eventContinuation?.yield(.presenceChanged(onlineKeys: presenceKeys))
+            eventContinuation.yield(.presenceChanged(onlineKeys: presenceKeys))
         case "phx_close", "phx_error":
             handleSocketFailure("Channel \(frame.event)")
         default:
@@ -237,7 +235,7 @@ public actor SupabaseRealtimeClient {
         receiveTask?.cancel()
         webSocketTask?.cancel(with: .goingAway, reason: nil)
         webSocketTask = nil
-        eventContinuation?.yield(.disconnected(reason))
+        eventContinuation.yield(.disconnected(reason))
         scheduleReconnect()
     }
 

@@ -1,4 +1,4 @@
-import KDEPlatform
+import BeamPlatform
 import SwiftUI
 
 public struct PairingView: View {
@@ -12,7 +12,7 @@ public struct PairingView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Scan this QR code from KDE Online on your Android phone, or paste a pairing code generated on your phone. Both devices derive the exact same AES-256-GCM encryption keys locally — Supabase never sees plaintext or stores your data.")
+                Text("Scan this QR code from BeamLink on your Android phone, or paste a pairing code generated on your phone. Both devices derive the exact same AES-256-GCM encryption keys locally — Supabase never sees plaintext or stores your data.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
 
@@ -68,7 +68,7 @@ public struct PairingView: View {
                     Text("Or Pair With Android Code")
                         .font(.subheadline.weight(.semibold))
                     HStack {
-                        TextField("KDE1-...", text: $pasteCodeInput)
+                        TextField("BL1-...", text: $pasteCodeInput)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(.body, design: .monospaced))
                         Button("Apply") {

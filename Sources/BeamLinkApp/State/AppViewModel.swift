@@ -244,7 +244,51 @@ public final class AppViewModel: ObservableObject {
             lastFeedback = "No sendable files selected."
             return
         }
-        lastFeedback = files.count == 1 ? "Sending \(files[0].lastPathComponent)..." : "Sending \(files.count) files..."
+
+        let totalBytes = files.reduce(Int64(0)) { sum, url in
+            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
+            return sum + size
+        }
+        let hasLargeFile = files.contains { url in
+            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
+            return size >= ProtocolConstants.localOnlyThresholdBytes
+        }
+
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.icon = NSApp.applicationIconImage
+        alert.messageText = files.count == 1
+            ? "Send \"\(files[0].lastPathComponent)\""
+            : "Send \(files.count) files (\(formatBytes(totalBytes)))"
+        alert.informativeText = hasLargeFile
+            ? "Files 20 MB or larger must be sent Offline over local Wi-Fi/hotspot."
+            : "Choose how you want to send this to your Android phone."
+
+        let offlineBtn = alert.addButton(withTitle: "Offline (Local LAN)")
+        let onlineBtn = alert.addButton(withTitle: "Online (Relay)")
+        alert.addButton(withTitle: "Cancel")
+        if hasLargeFile {
+            onlineBtn.isEnabled = false
+        }
+        offlineBtn.keyEquivalent = "\r"
+
+        let response = alert.runModal()
+        let route: TransferRoute
+        switch response {
+        case .alertFirstButtonReturn:
+            route = .localOnly
+        case .alertSecondButtonReturn:
+            route = .cloudOnly
+        default:
+            lastFeedback = "Send cancelled."
+            return
+        }
+
+        let modeLabel = route == .localOnly ? "offline" : "online"
+        lastFeedback = files.count == 1
+            ? "Sending \(files[0].lastPathComponent) (\(modeLabel))..."
+            : "Sending \(files.count) files (\(modeLabel))..."
         for (index, url) in files.enumerated() {
             Task {
                 let mime = MimeTypeHelper.mimeType(for: url)
@@ -254,7 +298,8 @@ public final class AppViewModel: ObservableObject {
                         fileURL: url,
                         kind: kind,
                         mimeType: mime,
-                        putInClipboard: index == 0
+                        putInClipboard: index == 0,
+                        route: route
                     )
                 } catch {
                     lastFeedback = "Send failed: \(error.localizedDescription)"

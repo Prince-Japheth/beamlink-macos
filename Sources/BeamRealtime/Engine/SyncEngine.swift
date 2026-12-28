@@ -214,6 +214,16 @@ public actor SyncEngine {
             maxBytes: preferences.maxTransferBytes
         )
 
+        let requireLocal = spec.totalBytes >= ProtocolConstants.localOnlyThresholdBytes
+        if requireLocal && !localLan.isConnected {
+            if deleteWhenFinished {
+                try? FileManager.default.removeItem(at: fileURL)
+            }
+            let msg = "Files 20 MB or larger must be sent over local Wi-Fi/hotspot (not online)."
+            continuation.yield(.transferFailed(id: spec.transferId, reason: msg))
+            throw NSError(domain: "SyncEngine", code: -2, userInfo: [NSLocalizedDescriptionKey: msg])
+        }
+
         continuation.yield(.transferStarted(TransferRecord(
             id: spec.transferId,
             direction: .outgoing,
@@ -232,11 +242,11 @@ public actor SyncEngine {
                 senderId: deviceId,
                 sendMessage: { [weak self] msg in
                     guard let self else { return }
-                    try await self.sendControl(msg)
+                    try await self.sendControl(msg, localOnly: requireLocal)
                 },
                 sendChunk: { [weak self] chunk in
                     guard let self else { return }
-                    try await self.sendChunkFrame(chunk)
+                    try await self.sendChunkFrame(chunk, localOnly: requireLocal)
                 },
                 onProgress: { [weak self] id, bytes, total in
                     self?.continuation.yield(.transferProgress(id: id, bytes: bytes, total: total))
@@ -280,7 +290,7 @@ public actor SyncEngine {
         }
     }
 
-    private func sendControl(_ message: ControlMessage) async throws {
+    private func sendControl(_ message: ControlMessage, localOnly: Bool = false) async throws {
         guard let keys = derivedKeys else {
             throw NSError(domain: "SyncEngine", code: -1, userInfo: [NSLocalizedDescriptionKey: "Not paired."])
         }
@@ -291,13 +301,27 @@ public actor SyncEngine {
         if localLan.send(event: ProtocolConstants.eventMessage, payloadJSON: data) {
             return
         }
+        if localOnly {
+            throw NSError(
+                domain: "SyncEngine",
+                code: -2,
+                userInfo: [NSLocalizedDescriptionKey: "Local connection lost while sending 20 MB+ file."]
+            )
+        }
         try await client.sendEncodableBroadcast(event: ProtocolConstants.eventMessage, value: envelope)
     }
 
-    private func sendChunkFrame(_ chunk: EncryptedChunkFrame) async throws {
+    private func sendChunkFrame(_ chunk: EncryptedChunkFrame, localOnly: Bool = false) async throws {
         let data = try JSONEncoder().encode(chunk)
         if localLan.send(event: ProtocolConstants.eventChunk, payloadJSON: data) {
             return
+        }
+        if localOnly {
+            throw NSError(
+                domain: "SyncEngine",
+                code: -2,
+                userInfo: [NSLocalizedDescriptionKey: "Local connection lost while sending 20 MB+ file."]
+            )
         }
         try await client.sendEncodableBroadcast(event: ProtocolConstants.eventChunk, value: chunk)
     }

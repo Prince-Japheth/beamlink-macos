@@ -1,0 +1,134 @@
+import KDECore
+import SwiftUI
+
+public struct MenuBarPopoverView: View {
+    @ObservedObject var viewModel: AppViewModel
+    @Environment(\.openWindow) private var openWindow
+
+    public init(viewModel: AppViewModel) {
+        self.viewModel = viewModel
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            headerSection
+            Divider()
+            devicesSection
+            Divider()
+            quickActionsSection
+            Toggle("Auto-sync clipboard", isOn: Binding(
+                get: { viewModel.preferences.autoSyncEnabled },
+                set: { viewModel.toggleAutoSync($0) }
+            ))
+            .toggleStyle(.switch)
+            .font(.subheadline)
+
+            if !viewModel.activeTransfers.isEmpty || !viewModel.recentTransfers.isEmpty {
+                Divider()
+                TransferListView(viewModel: viewModel)
+            }
+
+            if let feedback = viewModel.lastFeedback {
+                Text(feedback)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+
+            Divider()
+            footerSection
+        }
+        .padding(14)
+        .frame(width: 340)
+    }
+
+    private var headerSection: some View {
+        HStack {
+            Circle()
+                .fill(statusColor)
+                .frame(width: 9, height: 9)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("KDE Online")
+                    .font(.headline)
+                Text(viewModel.connectionState.rawValue + (viewModel.peers.isEmpty ? "" : " • \(viewModel.peers.count) device"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button {
+                viewModel.reconnect()
+            } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .buttonStyle(.borderless)
+            .help("Reconnect")
+        }
+    }
+
+    private var devicesSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Paired Devices")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            if viewModel.peers.isEmpty {
+                Text("No devices online yet. Open Pairing & Settings to scan the QR code from your Android phone.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ForEach(viewModel.peers) { peer in
+                    DeviceRowView(
+                        device: peer,
+                        onPing: { viewModel.sendPing() },
+                        onSendFile: { viewModel.pickAndSendFile() }
+                    )
+                }
+            }
+        }
+    }
+
+    private var quickActionsSection: some View {
+        HStack(spacing: 8) {
+            Button {
+                viewModel.sendClipboardNow()
+            } label: {
+                Label("Send Clipboard", systemImage: "doc.on.clipboard")
+                    .frame(maxWidth: .infinity)
+            }
+            .controlSize(.small)
+
+            Button {
+                viewModel.pickAndSendFile()
+            } label: {
+                Label("Send File", systemImage: "paperplane")
+                    .frame(maxWidth: .infinity)
+            }
+            .controlSize(.small)
+        }
+    }
+
+    private var footerSection: some View {
+        HStack {
+            Button("Pairing & Settings") {
+                NSApp.activate(ignoringOtherApps: true)
+                openWindow(id: "settings")
+            }
+            .buttonStyle(.link)
+            Spacer()
+            Button("Quit") {
+                NSApplication.shared.terminate(nil)
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+        }
+        .font(.subheadline)
+    }
+
+    private var statusColor: Color {
+        switch viewModel.connectionState {
+        case .connected: return viewModel.peers.isEmpty ? .orange : .green
+        case .connecting, .reconnecting: return .yellow
+        case .unconfigured, .unpaired, .error: return .red
+        }
+    }
+}

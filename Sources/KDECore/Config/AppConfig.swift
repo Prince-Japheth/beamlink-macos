@@ -1,0 +1,114 @@
+import Foundation
+
+public struct SupabaseConfig: Codable, Sendable, Equatable {
+    public var supabaseUrl: String
+    public var publishableKey: String
+
+    public init(supabaseUrl: String, publishableKey: String) {
+        self.supabaseUrl = supabaseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.publishableKey = publishableKey.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    public var isConfigured: Bool {
+        !supabaseUrl.isEmpty &&
+        !publishableKey.isEmpty &&
+        !supabaseUrl.contains("YOUR_PROJECT_REF") &&
+        !publishableKey.contains("YOUR_SUPABASE")
+    }
+
+    /// Strict WSS-only Realtime WebSocket endpoint for Phoenix v1.0.0.
+    public var realtimeWebSocketURL: URL? {
+        guard isConfigured,
+              var components = URLComponents(string: supabaseUrl),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "https",
+              let host = components.host, !host.isEmpty else {
+            return nil
+        }
+        components.scheme = "wss"
+        components.path = "/realtime/v1/websocket"
+        components.queryItems = [
+            URLQueryItem(name: "apikey", value: publishableKey),
+            URLQueryItem(name: "vsn", value: "1.0.0")
+        ]
+        return components.url
+    }
+
+    public static func loadLocalDefault() -> SupabaseConfig? {
+        let candidates: [URL] = [
+            Bundle.main.resourceURL?.appendingPathComponent("supabase.local.json"),
+            URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+                .appendingPathComponent("Config/supabase.local.json"),
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+                .appendingPathComponent("KDEOnline/config.json")
+        ].compactMap { $0 }
+
+        let decoder = JSONDecoder()
+        for url in candidates where FileManager.default.fileExists(atPath: url.path) {
+            guard let data = try? Data(contentsOf: url),
+                  let config = try? decoder.decode(SupabaseConfig.self, from: data),
+                  config.isConfigured else {
+                continue
+            }
+            return config
+        }
+        return nil
+    }
+}
+
+public struct SyncPreferences: Codable, Sendable, Equatable {
+    public var autoSyncEnabled: Bool
+    public var syncText: Bool
+    public var syncImages: Bool
+    public var syncFiles: Bool
+    public var maxAutoSyncMB: Int
+    public var maxTransferMB: Int
+    public var downloadsFolderPath: String
+
+    public init(
+        autoSyncEnabled: Bool = true,
+        syncText: Bool = true,
+        syncImages: Bool = true,
+        syncFiles: Bool = true,
+        maxAutoSyncMB: Int = 25,
+        maxTransferMB: Int = 250,
+        downloadsFolderPath: String = SyncPreferences.defaultDownloadsPath
+    ) {
+        self.autoSyncEnabled = autoSyncEnabled
+        self.syncText = syncText
+        self.syncImages = syncImages
+        self.syncFiles = syncFiles
+        self.maxAutoSyncMB = maxAutoSyncMB
+        self.maxTransferMB = maxTransferMB
+        self.downloadsFolderPath = downloadsFolderPath
+    }
+
+    public var maxAutoSyncBytes: Int64 { Int64(max(1, maxAutoSyncMB)) * 1_048_576 }
+    public var maxTransferBytes: Int64 { Int64(max(1, maxTransferMB)) * 1_048_576 }
+
+    public static var defaultDownloadsPath: String {
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
+        return downloads.appendingPathComponent("KDE-Online", isDirectory: true).path
+    }
+}
+
+public enum ProtocolConstants {
+    public static let appVersion = "1.0.0"
+    public static let protocolVersion = 1
+    public static let pairingPrefix = "KDE1-"
+    public static let hkdfSalt = "kde-online-v1-salt"
+    public static let topicInfo = "kdeonline/v1/channel-topic"
+    public static let aeadKeyInfo = "kdeonline/v1/aead-key"
+    public static let macKeyInfo = "kdeonline/v1/mac-key"
+    public static let eventMessage = "kde_msg"
+    public static let eventChunk = "kde_chunk"
+    public static let inlineTextLimitBytes = 110_000
+    public static let chunkSizeBytes = 98_304 // 96 KB raw -> ~131 KB JSON frame
+    public static let chunkPaceMilliseconds: UInt64 = 30
+    public static let replayWindowMs: Int64 = 300_000
+    public static let replayCacheCapacity = 512
+    public static let ackIntervalChunks = 16
+    public static let maxRetransmitRounds = 3
+    public static let heartbeatIntervalSeconds: UInt64 = 25
+}

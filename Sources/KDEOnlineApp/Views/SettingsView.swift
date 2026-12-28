@@ -1,0 +1,92 @@
+import SwiftUI
+
+public struct SettingsWindowView: View {
+    @ObservedObject var viewModel: AppViewModel
+
+    public init(viewModel: AppViewModel) {
+        self.viewModel = viewModel
+    }
+
+    public var body: some View {
+        TabView {
+            PairingView(viewModel: viewModel)
+                .tabItem {
+                    Label("Pairing", systemImage: "qrcode")
+                }
+
+            SettingsView(viewModel: viewModel)
+                .tabItem {
+                    Label("Settings", systemImage: "gearshape")
+                }
+        }
+    }
+}
+
+public struct SettingsView: View {
+    @ObservedObject var viewModel: AppViewModel
+
+    public init(viewModel: AppViewModel) {
+        self.viewModel = viewModel
+    }
+
+    public var body: some View {
+        Form {
+            Section("Supabase Realtime Relay") {
+                TextField("Project URL (https://...supabase.co)", text: $viewModel.supabaseURLText)
+                SecureField("Publishable Key (sb_publishable_...)", text: $viewModel.publishableKeyText)
+                HStack {
+                    Button("Save & Reconnect") {
+                        viewModel.saveSupabaseConfig()
+                    }
+                    Spacer()
+                    Text(viewModel.connectionState.rawValue)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section("Clipboard Auto-Sync") {
+                Toggle("Enable auto-sync", isOn: Binding(
+                    get: { viewModel.preferences.autoSyncEnabled },
+                    set: { viewModel.preferences.autoSyncEnabled = $0; viewModel.savePreferences() }
+                ))
+                Toggle("Sync text", isOn: Binding(
+                    get: { viewModel.preferences.syncText },
+                    set: { viewModel.preferences.syncText = $0; viewModel.savePreferences() }
+                ))
+                Toggle("Sync images", isOn: Binding(
+                    get: { viewModel.preferences.syncImages },
+                    set: { viewModel.preferences.syncImages = $0; viewModel.savePreferences() }
+                ))
+                Toggle("Sync copied files", isOn: Binding(
+                    get: { viewModel.preferences.syncFiles },
+                    set: { viewModel.preferences.syncFiles = $0; viewModel.savePreferences() }
+                ))
+                Stepper(
+                    "Max auto-sync file size: \(viewModel.preferences.maxAutoSyncMB) MB",
+                    value: Binding(
+                        get: { viewModel.preferences.maxAutoSyncMB },
+                        set: { viewModel.preferences.maxAutoSyncMB = $0; viewModel.savePreferences() }
+                    ),
+                    in: 1...100
+                )
+            }
+
+            Section("Storage & Startup") {
+                LabeledContent("Downloads folder") {
+                    Text(viewModel.preferences.downloadsFolderPath)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Toggle("Launch at login", isOn: Binding(
+                    get: { viewModel.launchAtLogin },
+                    set: { viewModel.setLaunchAtLogin($0) }
+                ))
+            }
+        }
+        .formStyle(.grouped)
+        .padding(8)
+    }
+}

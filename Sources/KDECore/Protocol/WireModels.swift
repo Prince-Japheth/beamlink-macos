@@ -1,0 +1,225 @@
+import Foundation
+
+// MARK: - Outer Encrypted Envelopes (wire JSON)
+
+public struct EncryptedEnvelope: Codable, Sendable, Equatable {
+    public let v: Int
+    public let id: String
+    public let sid: String
+    public let ts: Int64
+    public let n: String
+    public let ct: String
+
+    public init(v: Int, id: String, sid: String, ts: Int64, n: String, ct: String) {
+        self.v = v
+        self.id = id
+        self.sid = sid
+        self.ts = ts
+        self.n = n
+        self.ct = ct
+    }
+}
+
+public struct EncryptedChunkFrame: Codable, Sendable, Equatable {
+    public let v: Int
+    public let tid: String
+    public let sid: String
+    public let i: Int
+    public let t: Int
+    public let ts: Int64
+    public let n: String
+    public let ct: String
+
+    public init(v: Int, tid: String, sid: String, i: Int, t: Int, ts: Int64, n: String, ct: String) {
+        self.v = v
+        self.tid = tid
+        self.sid = sid
+        self.i = i
+        self.t = t
+        self.ts = ts
+        self.n = n
+        self.ct = ct
+    }
+}
+
+// MARK: - Inner Decrypted Control & Text Messages
+
+public enum TransferKind: String, Codable, Sendable {
+    case clipboardImage = "clipboard_image"
+    case clipboardFile = "clipboard_file"
+    case clipboardTextLarge = "clipboard_text_large"
+    case shareMedia = "share_media"
+    case shareFile = "share_file"
+}
+
+public struct HelloPayload: Codable, Sendable, Equatable {
+    public var type: String = "hello"
+    public let deviceName: String
+    public let platform: String
+    public let appVersion: String
+    public let capabilities: [String]
+    public let replyExpected: Bool
+
+    public init(
+        deviceName: String,
+        platform: String,
+        appVersion: String = ProtocolConstants.appVersion,
+        capabilities: [String] = ["clipboard", "media", "ping", "share"],
+        replyExpected: Bool
+    ) {
+        self.deviceName = deviceName
+        self.platform = platform
+        self.appVersion = appVersion
+        self.capabilities = capabilities
+        self.replyExpected = replyExpected
+    }
+}
+
+public struct PingPayload: Codable, Sendable, Equatable {
+    public var type: String = "ping"
+    public let message: String
+
+    public init(message: String = "Ping!") {
+        self.message = message
+    }
+}
+
+public struct PongPayload: Codable, Sendable, Equatable {
+    public var type: String = "pong"
+    public let message: String
+
+    public init(message: String = "Pong!") {
+        self.message = message
+    }
+}
+
+public struct ClipTextPayload: Codable, Sendable, Equatable {
+    public var type: String = "clip_text"
+    public let text: String
+    public let hash: String
+    public let originTs: Int64
+    public let forceNotify: Bool
+
+    public init(text: String, hash: String, originTs: Int64, forceNotify: Bool = false) {
+        self.text = text
+        self.hash = hash
+        self.originTs = originTs
+        self.forceNotify = forceNotify
+    }
+}
+
+public struct TransferInitPayload: Codable, Sendable, Equatable {
+    public var type: String = "transfer_init"
+    public let transferId: String
+    public let kind: TransferKind
+    public let fileName: String
+    public let mimeType: String
+    public let totalBytes: Int64
+    public let totalChunks: Int
+    public let chunkSize: Int
+    public let sha256: String
+    public let putInClipboard: Bool
+
+    public init(
+        transferId: String,
+        kind: TransferKind,
+        fileName: String,
+        mimeType: String,
+        totalBytes: Int64,
+        totalChunks: Int,
+        chunkSize: Int = ProtocolConstants.chunkSizeBytes,
+        sha256: String,
+        putInClipboard: Bool
+    ) {
+        self.transferId = transferId
+        self.kind = kind
+        self.fileName = fileName
+        self.mimeType = mimeType
+        self.totalBytes = totalBytes
+        self.totalChunks = totalChunks
+        self.chunkSize = chunkSize
+        self.sha256 = sha256
+        self.putInClipboard = putInClipboard
+    }
+}
+
+public struct TransferAckPayload: Codable, Sendable, Equatable {
+    public var type: String = "transfer_ack"
+    public let transferId: String
+    public let receivedCount: Int
+    public let missingIndices: [Int]
+
+    public init(transferId: String, receivedCount: Int, missingIndices: [Int]) {
+        self.transferId = transferId
+        self.receivedCount = receivedCount
+        self.missingIndices = missingIndices
+    }
+}
+
+public struct TransferCompletePayload: Codable, Sendable, Equatable {
+    public var type: String = "transfer_complete"
+    public let transferId: String
+    public let sha256: String
+
+    public init(transferId: String, sha256: String) {
+        self.transferId = transferId
+        self.sha256 = sha256
+    }
+}
+
+public struct TransferCancelPayload: Codable, Sendable, Equatable {
+    public var type: String = "transfer_cancel"
+    public let transferId: String
+    public let reason: String
+
+    public init(transferId: String, reason: String) {
+        self.transferId = transferId
+        self.reason = reason
+    }
+}
+
+public enum ControlMessage: Sendable, Equatable {
+    case hello(HelloPayload)
+    case ping(PingPayload)
+    case pong(PongPayload)
+    case clipText(ClipTextPayload)
+    case transferInit(TransferInitPayload)
+    case transferAck(TransferAckPayload)
+    case transferComplete(TransferCompletePayload)
+    case transferCancel(TransferCancelPayload)
+
+    private struct TypeHeader: Decodable {
+        let type: String
+    }
+
+    public func encode(using encoder: JSONEncoder = JSONEncoder()) throws -> Data {
+        switch self {
+        case .hello(let p): return try encoder.encode(p)
+        case .ping(let p): return try encoder.encode(p)
+        case .pong(let p): return try encoder.encode(p)
+        case .clipText(let p): return try encoder.encode(p)
+        case .transferInit(let p): return try encoder.encode(p)
+        case .transferAck(let p): return try encoder.encode(p)
+        case .transferComplete(let p): return try encoder.encode(p)
+        case .transferCancel(let p): return try encoder.encode(p)
+        }
+    }
+
+    public static func decode(from data: Data, using decoder: JSONDecoder = JSONDecoder()) throws -> ControlMessage {
+        let header = try decoder.decode(TypeHeader.self, from: data)
+        switch header.type {
+        case "hello": return .hello(try decoder.decode(HelloPayload.self, from: data))
+        case "ping": return .ping(try decoder.decode(PingPayload.self, from: data))
+        case "pong": return .pong(try decoder.decode(PongPayload.self, from: data))
+        case "clip_text": return .clipText(try decoder.decode(ClipTextPayload.self, from: data))
+        case "transfer_init": return .transferInit(try decoder.decode(TransferInitPayload.self, from: data))
+        case "transfer_ack": return .transferAck(try decoder.decode(TransferAckPayload.self, from: data))
+        case "transfer_complete": return .transferComplete(try decoder.decode(TransferCompletePayload.self, from: data))
+        case "transfer_cancel": return .transferCancel(try decoder.decode(TransferCancelPayload.self, from: data))
+        default:
+            throw DecodingError.dataCorrupted(
+                .init(codingPath: [], debugDescription: "Unknown control message type: \(header.type)")
+            )
+        }
+    }
+}

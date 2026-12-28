@@ -1,0 +1,360 @@
+import Foundation
+import KDECore
+
+public enum SyncEvent: Sendable {
+    case connectionState(ConnectionState, detail: String?)
+    case peerUpdated(PairedDevice)
+    case pingReceived(from: String, message: String)
+    case pongReceived(from: String, message: String)
+    case clipboardTextReceived(from: String, text: String, hash: String, forceNotify: Bool)
+    case transferStarted(TransferRecord)
+    case transferProgress(id: String, bytes: Int64, total: Int64)
+    case transferCompleted(CompletedIncomingTransfer, from: String)
+    case outgoingCompleted(id: String)
+    case transferFailed(id: String, reason: String)
+    case statusError(String)
+}
+
+public actor SyncEngine {
+    private let client = SupabaseRealtimeClient()
+    private let replayGuard = ReplayGuard()
+    private let sender = ChunkStreamSender()
+    private let receiver = ChunkStreamReceiver()
+
+    private let deviceId: String
+    private var deviceName: String
+    private var derivedKeys: DerivedKeys?
+    private var preferences = SyncPreferences()
+    private var peers: [String: PairedDevice] = [:]
+    private var eventLoopTask: Task<Void, Never>?
+
+    private var continuation: AsyncStream<SyncEvent>.Continuation?
+    public nonisolated let events: AsyncStream<SyncEvent>
+
+    public init(deviceId: String, deviceName: String) {
+        self.deviceId = deviceId
+        self.deviceName = deviceName
+        var cont: AsyncStream<SyncEvent>.Continuation?
+        self.events = AsyncStream { cont = $0 }
+        self.continuation = cont
+    }
+
+    public func updatePreferences(_ prefs: SyncPreferences) {
+        self.preferences = prefs
+    }
+
+    public func updateDeviceName(_ name: String) {
+        self.deviceName = name
+    }
+
+    public func start(config: SupabaseConfig, masterSecret: Data) async {
+        guard config.isConfigured else {
+            continuation?.yield(.connectionState(.unconfigured, detail: "Configure Supabase URL & publishable key."))
+            return
+        }
+        guard let keys = try? KeyDerivation.derive(from: masterSecret) else {
+            continuation?.yield(.connectionState(.unpaired, detail: "Invalid pairing secret."))
+            return
+        }
+
+        self.derivedKeys = keys
+        await replayGuard.reset()
+        peers.removeAll()
+        continuation?.yield(.connectionState(.connecting, detail: nil))
+
+        if eventLoopTask == nil {
+            eventLoopTask = Task { [weak self] in
+                guard let self else { return }
+                for await rtEvent in self.client.events {
+                    await self.handleRealtimeEvent(rtEvent)
+                }
+            }
+        }
+
+        let pKey = keys.presenceKey(for: deviceId)
+        await client.start(config: config, channelTopic: keys.channelTopic, presenceKey: pKey)
+    }
+
+    public func stop() async {
+        await client.stop()
+        derivedKeys = nil
+        peers.removeAll()
+        continuation?.yield(.connectionState(.unpaired, detail: nil))
+    }
+
+    public func sendPing(message: String = "Ping from \(Host.current().localizedName ?? "Mac")") async {
+        try? await sendControl(.ping(PingPayload(message: message)))
+    }
+
+    public func sendClipboardText(_ text: String, forceNotify: Bool = false) async {
+        let data = Data(text.utf8)
+        if data.count <= ProtocolConstants.inlineTextLimitBytes {
+            let hash = data.sha256Hex
+            let ts = Int64(Date().timeIntervalSince1970 * 1000)
+            do {
+                try await sendControl(.clipText(ClipTextPayload(
+                    text: text,
+                    hash: hash,
+                    originTs: ts,
+                    forceNotify: forceNotify
+                )))
+            } catch {
+                continuation?.yield(.statusError("Failed to send clipboard text: \(error.localizedDescription)"))
+            }
+        } else {
+            let tmp = FileManager.default.temporaryDirectory
+                .appendingPathComponent("kdeonline-text-\(UUID().uuidString).txt")
+            do {
+                try data.write(to: tmp, options: .atomic)
+                try await sendFile(
+                    fileURL: tmp,
+                    kind: .clipboardTextLarge,
+                    fileName: "clipboard.txt",
+                    mimeType: "text/plain; charset=utf-8",
+                    putInClipboard: true,
+                    deleteWhenFinished: true
+                )
+            } catch {
+                try? FileManager.default.removeItem(at: tmp)
+                continuation?.yield(.statusError("Failed to send large text: \(error.localizedDescription)"))
+            }
+        }
+    }
+
+    public func sendFile(
+        fileURL: URL,
+        kind: TransferKind,
+        fileName: String? = nil,
+        mimeType: String,
+        putInClipboard: Bool,
+        deleteWhenFinished: Bool = false
+    ) async throws {
+        guard let keys = derivedKeys else {
+            throw NSError(domain: "SyncEngine", code: -1, userInfo: [NSLocalizedDescriptionKey: "Not paired."])
+        }
+        let spec = try ChunkStreamSender.prepareFile(
+            fileURL: fileURL,
+            kind: kind,
+            fileName: fileName,
+            mimeType: mimeType,
+            putInClipboard: putInClipboard,
+            deleteFileWhenFinished: deleteWhenFinished,
+            maxBytes: preferences.maxTransferBytes
+        )
+
+        continuation?.yield(.transferStarted(TransferRecord(
+            id: spec.transferId,
+            direction: .outgoing,
+            kind: spec.kind,
+            fileName: spec.fileName,
+            mimeType: spec.mimeType,
+            totalBytes: spec.totalBytes
+        )))
+
+        do {
+            try await sender.send(
+                spec: spec,
+                keys: keys,
+                senderId: deviceId,
+                sendMessage: { [weak self] msg in
+                    guard let self else { return }
+                    try await self.sendControl(msg)
+                },
+                sendChunk: { [weak self] chunk in
+                    guard let self else { return }
+                    try await self.client.sendEncodableBroadcast(event: ProtocolConstants.eventChunk, value: chunk)
+                },
+                onProgress: { [weak self] id, bytes, total in
+                    self?.continuation?.yield(.transferProgress(id: id, bytes: bytes, total: total))
+                }
+            )
+            continuation?.yield(.outgoingCompleted(id: spec.transferId))
+        } catch {
+            continuation?.yield(.transferFailed(id: spec.transferId, reason: error.localizedDescription))
+            throw error
+        }
+    }
+
+    public func cancelTransfer(id: String, direction: TransferDirection) async {
+        switch direction {
+        case .outgoing:
+            await sender.cancelLocal(transferId: id)
+        case .incoming:
+            await receiver.cancel(transferId: id)
+        }
+        try? await sendControl(.transferCancel(TransferCancelPayload(transferId: id, reason: "Cancelled by user")))
+    }
+
+    private func sendControl(_ message: ControlMessage) async throws {
+        guard let keys = derivedKeys else {
+            throw NSError(domain: "SyncEngine", code: -1, userInfo: [NSLocalizedDescriptionKey: "Not paired."])
+        }
+        let plaintext = try message.encode()
+        let envelope = try EnvelopeCipher.sealEnvelope(plaintext: plaintext, keys: keys, senderId: deviceId)
+        try await client.sendEncodableBroadcast(event: ProtocolConstants.eventMessage, value: envelope)
+    }
+
+    private func handleRealtimeEvent(_ event: RealtimeEvent) async {
+        switch event {
+        case .connected:
+            continuation?.yield(.connectionState(.connecting, detail: nil))
+        case .joined:
+            continuation?.yield(.connectionState(.connected, detail: nil))
+            try? await sendControl(.hello(HelloPayload(
+                deviceName: deviceName,
+                platform: "macos",
+                replyExpected: true
+            )))
+        case .disconnected(let reason):
+            continuation?.yield(.connectionState(.reconnecting, detail: reason))
+        case .error(let msg):
+            continuation?.yield(.statusError(msg))
+        case .presenceChanged(let onlineKeys):
+            guard let keys = derivedKeys else { return }
+            let ownKey = keys.presenceKey(for: deviceId)
+            let remoteCount = onlineKeys.filter { $0 != ownKey }.count
+            if remoteCount > 0 && peers.isEmpty {
+                try? await sendControl(.hello(HelloPayload(
+                    deviceName: deviceName,
+                    platform: "macos",
+                    replyExpected: true
+                )))
+            }
+        case .broadcast(let eventName, let payloadJSON):
+            if eventName == ProtocolConstants.eventMessage {
+                await handleEnvelopeData(payloadJSON)
+            } else if eventName == ProtocolConstants.eventChunk {
+                await handleChunkData(payloadJSON)
+            }
+        }
+    }
+
+    private func handleEnvelopeData(_ data: Data) async {
+        guard let keys = derivedKeys,
+              let envelope = try? JSONDecoder().decode(EncryptedEnvelope.self, from: data),
+              envelope.sid != deviceId else {
+            return
+        }
+        guard await replayGuard.validateAndRecord(messageId: envelope.id, timestampMs: envelope.ts) else {
+            return
+        }
+        guard let plaintext = try? EnvelopeCipher.openEnvelope(envelope, keys: keys),
+              let message = try? ControlMessage.decode(from: plaintext) else {
+            return
+        }
+        let senderName = peers[envelope.sid]?.name ?? "Android Device"
+
+        switch message {
+        case .hello(let hello):
+            let peer = PairedDevice(
+                id: envelope.sid,
+                name: hello.deviceName,
+                platform: hello.platform,
+                appVersion: hello.appVersion,
+                capabilities: hello.capabilities,
+                lastSeen: Date(),
+                isOnline: true
+            )
+            peers[envelope.sid] = peer
+            continuation?.yield(.peerUpdated(peer))
+            if hello.replyExpected {
+                try? await sendControl(.hello(HelloPayload(
+                    deviceName: deviceName,
+                    platform: "macos",
+                    replyExpected: false
+                )))
+            }
+        case .ping(let ping):
+            continuation?.yield(.pingReceived(from: senderName, message: ping.message))
+            try? await sendControl(.pong(PongPayload(message: "Pong from \(deviceName)")))
+        case .pong(let pong):
+            continuation?.yield(.pongReceived(from: senderName, message: pong.message))
+        case .clipText(let clip):
+            continuation?.yield(.clipboardTextReceived(
+                from: senderName,
+                text: clip.text,
+                hash: clip.hash,
+                forceNotify: clip.forceNotify
+            ))
+        case .transferInit(let initPayload):
+            do {
+                _ = try await receiver.beginTransfer(initPayload, maxBytes: preferences.maxTransferBytes)
+                continuation?.yield(.transferStarted(TransferRecord(
+                    id: initPayload.transferId,
+                    direction: .incoming,
+                    kind: initPayload.kind,
+                    fileName: PathSanitizer.sanitizeFileName(initPayload.fileName),
+                    mimeType: initPayload.mimeType,
+                    totalBytes: initPayload.totalBytes
+                )))
+            } catch {
+                continuation?.yield(.transferFailed(id: initPayload.transferId, reason: error.localizedDescription))
+                try? await sendControl(.transferCancel(TransferCancelPayload(
+                    transferId: initPayload.transferId,
+                    reason: error.localizedDescription
+                )))
+            }
+        case .transferAck(let ack):
+            await sender.handleAck(ack)
+        case .transferComplete(let complete):
+            let destDir = URL(fileURLWithPath: preferences.downloadsFolderPath, isDirectory: true)
+            do {
+                let result = try await receiver.handleCompleteSignal(
+                    transferId: complete.transferId,
+                    destinationDirectory: destDir
+                )
+                if let ack = result.ack {
+                    try? await sendControl(.transferAck(ack))
+                }
+                if let completed = result.completed {
+                    continuation?.yield(.transferCompleted(completed, from: senderName))
+                }
+            } catch {
+                continuation?.yield(.transferFailed(id: complete.transferId, reason: error.localizedDescription))
+            }
+        case .transferCancel(let cancel):
+            await sender.handleCancel(cancel)
+            await receiver.cancel(transferId: cancel.transferId)
+            continuation?.yield(.transferFailed(id: cancel.transferId, reason: cancel.reason))
+        }
+    }
+
+    private func handleChunkData(_ data: Data) async {
+        guard let keys = derivedKeys,
+              let frame = try? JSONDecoder().decode(EncryptedChunkFrame.self, from: data),
+              frame.sid != deviceId else {
+            return
+        }
+        guard await replayGuard.isTimestampFresh(timestampMs: frame.ts) else {
+            return
+        }
+        guard let rawBytes = try? EnvelopeCipher.openChunk(frame, keys: keys) else {
+            return
+        }
+        let senderName = peers[frame.sid]?.name ?? "Android Device"
+        let destDir = URL(fileURLWithPath: preferences.downloadsFolderPath, isDirectory: true)
+        do {
+            let result = try await receiver.appendChunk(
+                transferId: frame.tid,
+                index: frame.i,
+                total: frame.t,
+                bytes: rawBytes,
+                destinationDirectory: destDir
+            )
+            switch result {
+            case .progress(let id, let bytes, let total, let ack):
+                continuation?.yield(.transferProgress(id: id, bytes: bytes, total: total))
+                if let ack {
+                    try? await sendControl(.transferAck(ack))
+                }
+            case .completed(let completed, let ack):
+                try? await sendControl(.transferAck(ack))
+                continuation?.yield(.transferCompleted(completed, from: senderName))
+            case .ignored:
+                break
+            }
+        } catch {
+            continuation?.yield(.transferFailed(id: frame.tid, reason: error.localizedDescription))
+        }
+    }
+}

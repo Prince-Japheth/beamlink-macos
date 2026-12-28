@@ -1,0 +1,418 @@
+import AppKit
+import Foundation
+import KDECore
+import KDEPlatform
+import KDERealtime
+import UniformTypeIdentifiers
+
+@MainActor
+public final class AppViewModel: ObservableObject {
+    @Published public var connectionState: ConnectionState = .unconfigured
+    @Published public var statusDetail: String?
+    @Published public var peers: [PairedDevice] = []
+    @Published public var activeTransfers: [TransferRecord] = []
+    @Published public var recentTransfers: [TransferRecord] = []
+    @Published public var pairingCode: String = ""
+    @Published public var fingerprint: String = "--------"
+    @Published public var supabaseURLText: String = ""
+    @Published public var publishableKeyText: String = ""
+    @Published public var preferences: SyncPreferences
+    @Published public var launchAtLogin: Bool = false
+    @Published public var lastFeedback: String?
+
+    private let keychain = KeychainStore()
+    private let notifications = NotificationManager()
+    private let clipboardGuard = ClipboardSyncGuard()
+    private lazy var clipboardWriter = ClipboardWriter(guardState: clipboardGuard)
+    private lazy var clipboardMonitor = ClipboardMonitor(
+        guardState: clipboardGuard,
+        preferencesProvider: { [weak self] in self?.preferences ?? SyncPreferences() },
+        onCapture: { [weak self] snapshot in
+            Task { @MainActor [weak self] in
+                await self?.sendSnapshot(snapshot, forceNotify: false)
+            }
+        }
+    )
+
+    private let deviceId: String
+    private let deviceName: String
+    private let engine: SyncEngine
+    private var masterSecret: Data?
+    private var supabaseConfig: SupabaseConfig?
+    private var eventTask: Task<Void, Never>?
+
+    private static let maxHistoryCount = 15
+
+    public init() {
+        self.deviceId = keychain.loadOrCreateDeviceId()
+        self.deviceName = Host.current().localizedName ?? "Mac"
+        self.engine = SyncEngine(deviceId: deviceId, deviceName: deviceName)
+        self.preferences = keychain.loadPreferences()
+        self.launchAtLogin = LaunchAtLoginManager.isEnabled
+
+        // Load Supabase config (Keychain -> local gitignored JSON)
+        if let saved = keychain.loadSupabaseConfig(), saved.isConfigured {
+            self.supabaseConfig = saved
+        } else if let local = SupabaseConfig.loadLocalDefault() {
+            self.supabaseConfig = local
+            keychain.saveSupabaseConfig(local)
+        }
+        self.supabaseURLText = supabaseConfig?.supabaseUrl ?? ""
+        self.publishableKeyText = supabaseConfig?.publishableKey ?? ""
+
+        // Check CLI flag or optional local pairing override (for automated setup)
+        if let overrideCode = Self.readOverridePairingCode(),
+           let decoded = try? PairingCode.decode(overrideCode) {
+            self.masterSecret = decoded
+            keychain.saveMasterSecret(decoded)
+        } else if let savedSecret = keychain.loadMasterSecret(), savedSecret.count == 32 {
+            self.masterSecret = savedSecret
+        } else {
+            let fresh = KeyDerivation.generateMasterSecret()
+            self.masterSecret = fresh
+            keychain.saveMasterSecret(fresh)
+        }
+
+        refreshPairingDisplay()
+        notifications.requestAuthorizationIfPossible()
+        clipboardMonitor.start()
+        observeEngine()
+        Task { await reconnectEngine() }
+    }
+
+    public var menuBarIconName: String {
+        switch connectionState {
+        case .connected:
+            return peers.isEmpty ? "laptopcomputer.and.iphone" : "checkmark.circle.fill"
+        case .connecting, .reconnecting:
+            return "arrow.triangle.2.circlepath"
+        case .unconfigured, .unpaired, .error:
+            return "wifi.slash"
+        }
+    }
+
+    public func toggleAutoSync(_ enabled: Bool) {
+        preferences.autoSyncEnabled = enabled
+        savePreferences()
+    }
+
+    public func savePreferences() {
+        keychain.savePreferences(preferences)
+        Task { await engine.updatePreferences(preferences) }
+    }
+
+    public func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            try LaunchAtLoginManager.setEnabled(enabled)
+            launchAtLogin = enabled
+        } catch {
+            lastFeedback = "Launch at Login failed: \(error.localizedDescription)"
+        }
+    }
+
+    public func saveSupabaseConfig() {
+        let cfg = SupabaseConfig(supabaseUrl: supabaseURLText, publishableKey: publishableKeyText)
+        guard cfg.realtimeWebSocketURL != nil else {
+            lastFeedback = "Use a valid https:// Supabase project URL and publishable key."
+            return
+        }
+        supabaseConfig = cfg
+        keychain.saveSupabaseConfig(cfg)
+        lastFeedback = "Supabase config saved."
+        Task { await reconnectEngine() }
+    }
+
+    public func applyPairingCode(_ code: String) -> Bool {
+        do {
+            let secret = try PairingCode.decode(code)
+            masterSecret = secret
+            keychain.saveMasterSecret(secret)
+            peers.removeAll()
+            refreshPairingDisplay()
+            lastFeedback = "Paired with new secret (\(fingerprint))."
+            Task { await reconnectEngine() }
+            return true
+        } catch {
+            lastFeedback = error.localizedDescription
+            return false
+        }
+    }
+
+    public func rotatePairingKey() {
+        let fresh = KeyDerivation.generateMasterSecret()
+        masterSecret = fresh
+        keychain.saveMasterSecret(fresh)
+        peers.removeAll()
+        refreshPairingDisplay()
+        lastFeedback = "Generated new secret (\(fingerprint)). Re-pair Android."
+        Task { await reconnectEngine() }
+    }
+
+    public func unpair() {
+        keychain.deleteMasterSecret()
+        masterSecret = nil
+        peers.removeAll()
+        pairingCode = ""
+        fingerprint = "--------"
+        Task { await engine.stop() }
+        connectionState = .unpaired
+    }
+
+    public func copyPairingCode() {
+        guard !pairingCode.isEmpty else { return }
+        clipboardWriter.writeText(pairingCode)
+        lastFeedback = "Pairing code copied."
+    }
+
+    public func sendPing() {
+        Task {
+            await engine.sendPing(message: "Ping from \(deviceName)")
+            lastFeedback = "Ping sent."
+        }
+    }
+
+    public func sendClipboardNow() {
+        guard let snapshot = clipboardMonitor.captureCurrentSnapshot(respectAutoSyncFlags: false) else {
+            lastFeedback = "Clipboard is empty or contains protected content."
+            return
+        }
+        Task { await sendSnapshot(snapshot, forceNotify: true) }
+    }
+
+    public func pickAndSendFile() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = [.item]
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls {
+            Task {
+                let mime = MimeTypeHelper.mimeType(for: url)
+                let kind: TransferKind = mime.hasPrefix("image/") || mime.hasPrefix("video/") ? .shareMedia : .shareFile
+                do {
+                    try await engine.sendFile(
+                        fileURL: url,
+                        kind: kind,
+                        mimeType: mime,
+                        putInClipboard: false
+                    )
+                } catch {
+                    lastFeedback = "Send failed: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    public func cancelTransfer(_ record: TransferRecord) {
+        Task { await engine.cancelTransfer(id: record.id, direction: record.direction) }
+    }
+
+    public func revealInFinder(_ path: String) {
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+    }
+
+    public func recopyTransfer(_ record: TransferRecord) {
+        if let text = record.textPreview {
+            clipboardWriter.writeText(text)
+            lastFeedback = "Copied text to clipboard."
+        } else if let path = record.localFilePath {
+            let url = URL(fileURLWithPath: path)
+            if record.mimeType.hasPrefix("image/") {
+                clipboardWriter.writeImage(fileURL: url)
+            } else {
+                clipboardWriter.writeFileURL(url)
+            }
+            lastFeedback = "Copied \(record.fileName) to clipboard."
+        }
+    }
+
+    public func reconnect() {
+        Task { await reconnectEngine() }
+    }
+
+    private func reconnectEngine() async {
+        await engine.updatePreferences(preferences)
+        guard let config = supabaseConfig, config.isConfigured else {
+            connectionState = .unconfigured
+            return
+        }
+        guard let secret = masterSecret else {
+            connectionState = .unpaired
+            return
+        }
+        await engine.start(config: config, masterSecret: secret)
+    }
+
+    private func sendSnapshot(_ snapshot: ClipboardSnapshot, forceNotify: Bool) async {
+        switch snapshot {
+        case .text(let text, _):
+            await engine.sendClipboardText(text, forceNotify: forceNotify)
+            if forceNotify {
+                lastFeedback = "Sent clipboard text."
+            }
+        case .imageFile(let url, let mime, let name, _):
+            do {
+                try await engine.sendFile(
+                    fileURL: url,
+                    kind: .clipboardImage,
+                    fileName: name,
+                    mimeType: mime,
+                    putInClipboard: true,
+                    deleteWhenFinished: true
+                )
+            } catch {
+                try? FileManager.default.removeItem(at: url)
+                lastFeedback = "Image send failed: \(error.localizedDescription)"
+            }
+        case .fileURL(let url, let mime, let name, _, _):
+            do {
+                try await engine.sendFile(
+                    fileURL: url,
+                    kind: .clipboardFile,
+                    fileName: name,
+                    mimeType: mime,
+                    putInClipboard: true
+                )
+            } catch {
+                lastFeedback = "File send failed: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func observeEngine() {
+        eventTask?.cancel()
+        eventTask = Task { [weak self] in
+            guard let self else { return }
+            for await event in self.engine.events {
+                await MainActor.run {
+                    self.handle(event)
+                }
+            }
+        }
+    }
+
+    private func handle(_ event: SyncEvent) {
+        switch event {
+        case .connectionState(let state, let detail):
+            connectionState = state
+            statusDetail = detail
+        case .peerUpdated(let peer):
+            if let idx = peers.firstIndex(where: { $0.id == peer.id }) {
+                peers[idx] = peer
+            } else {
+                peers.append(peer)
+            }
+        case .pingReceived(let from, let message):
+            notifications.notify(title: "Ping from \(from)", body: message, sound: true)
+            lastFeedback = "Ping from \(from)"
+        case .pongReceived(let from, let message):
+            lastFeedback = "\(from): \(message)"
+        case .clipboardTextReceived(let from, let text, let hash, let forceNotify):
+            if preferences.autoSyncEnabled && preferences.syncText || forceNotify {
+                clipboardWriter.writeText(text, hash: hash)
+                let preview = String(text.prefix(120))
+                appendHistory(TransferRecord(
+                    id: UUID().uuidString,
+                    direction: .incoming,
+                    kind: .clipboardTextLarge,
+                    fileName: "Clipboard Text",
+                    mimeType: "text/plain",
+                    totalBytes: Int64(text.utf8.count),
+                    transferredBytes: Int64(text.utf8.count),
+                    status: .completed,
+                    textPreview: text
+                ))
+                lastFeedback = "Received text from \(from)."
+                if forceNotify {
+                    notifications.notify(title: "Clipboard from \(from)", body: preview, sound: false)
+                }
+            }
+        case .transferStarted(let record):
+            activeTransfers.removeAll { $0.id == record.id }
+            activeTransfers.insert(record, at: 0)
+        case .transferProgress(let id, let bytes, let total):
+            if let idx = activeTransfers.firstIndex(where: { $0.id == id }) {
+                activeTransfers[idx].transferredBytes = bytes
+                if total > 0 && activeTransfers[idx].totalBytes != total {
+                    // keep metadata total
+                }
+            }
+        case .transferCompleted(let completed, let from):
+            activeTransfers.removeAll { $0.id == completed.transferId }
+            var preview: String?
+            if completed.kind == .clipboardTextLarge,
+               let text = try? String(contentsOf: completed.fileURL, encoding: .utf8) {
+                clipboardWriter.writeText(text)
+                preview = text
+            } else if completed.putInClipboard {
+                if completed.mimeType.hasPrefix("image/") {
+                    clipboardWriter.writeImage(fileURL: completed.fileURL)
+                } else {
+                    clipboardWriter.writeFileURL(completed.fileURL)
+                }
+            }
+            let record = TransferRecord(
+                id: completed.transferId,
+                direction: .incoming,
+                kind: completed.kind,
+                fileName: completed.fileName,
+                mimeType: completed.mimeType,
+                totalBytes: completed.totalBytes,
+                transferredBytes: completed.totalBytes,
+                status: .completed,
+                localFilePath: completed.fileURL.path,
+                textPreview: preview
+            )
+            appendHistory(record)
+            lastFeedback = "Received \(completed.fileName) from \(from)."
+            notifications.notify(title: "Received from \(from)", body: completed.fileName, sound: false)
+        case .outgoingCompleted(let id):
+            if let idx = activeTransfers.firstIndex(where: { $0.id == id }) {
+                var finished = activeTransfers.remove(at: idx)
+                finished.transferredBytes = finished.totalBytes
+                finished.status = .completed
+                appendHistory(finished)
+                lastFeedback = "Sent \(finished.fileName)."
+            }
+        case .transferFailed(let id, let reason):
+            activeTransfers.removeAll { $0.id == id }
+            lastFeedback = "Transfer failed: \(reason)"
+        case .statusError(let msg):
+            statusDetail = msg
+        }
+    }
+
+    private func appendHistory(_ record: TransferRecord) {
+        recentTransfers.removeAll { $0.id == record.id }
+        recentTransfers.insert(record, at: 0)
+        if recentTransfers.count > Self.maxHistoryCount {
+            recentTransfers = Array(recentTransfers.prefix(Self.maxHistoryCount))
+        }
+    }
+
+    private func refreshPairingDisplay() {
+        guard let secret = masterSecret, let keys = try? KeyDerivation.derive(from: secret) else {
+            pairingCode = ""
+            fingerprint = "--------"
+            return
+        }
+        pairingCode = PairingCode.encode(secret)
+        fingerprint = keys.fingerprint
+    }
+
+    private static func readOverridePairingCode() -> String? {
+        let args = CommandLine.arguments
+        if let idx = args.firstIndex(of: "--pair-code"), idx + 1 < args.count {
+            return args[idx + 1]
+        }
+        let dotfile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".kdeonline-pair")
+        if let text = try? String(contentsOf: dotfile, encoding: .utf8) {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.hasPrefix(ProtocolConstants.pairingPrefix) {
+                return trimmed
+            }
+        }
+        return nil
+    }
+}

@@ -48,6 +48,7 @@ public struct MenuBarPopoverView: View {
             Circle()
                 .fill(statusColor)
                 .frame(width: 9, height: 9)
+                .help(viewModel.connectionState.rawValue)
             VStack(alignment: .leading, spacing: 1) {
                 Text("BeamLink")
                     .font(.headline)
@@ -100,6 +101,7 @@ public struct MenuBarPopoverView: View {
                 .frame(maxWidth: .infinity)
             }
             .controlSize(.small)
+            .help("Send current Mac clipboard to paired device")
 
             Button {
                 viewModel.pickAndSendFile()
@@ -111,6 +113,7 @@ public struct MenuBarPopoverView: View {
                 .frame(maxWidth: .infinity)
             }
             .controlSize(.small)
+            .help("Choose a file or media to send")
         }
     }
 

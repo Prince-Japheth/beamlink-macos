@@ -4,9 +4,49 @@ import UserNotifications
 
 public final class NotificationManager: @unchecked Sendable {
     private let isAppBundle: Bool
+    private var ringTimer: Timer?
+    private var ringCount = 0
 
     public init() {
         self.isAppBundle = Bundle.main.bundleURL.pathExtension.lowercased() == "app"
+    }
+
+    public func startRinging(times: Int = 8) {
+        stopRinging()
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.ringCount = 0
+            self.playRingOnce()
+            self.ringTimer = Timer.scheduledTimer(withTimeInterval: 1.15, repeats: true) { [weak self] timer in
+                guard let self else {
+                    timer.invalidate()
+                    return
+                }
+                self.ringCount += 1
+                if self.ringCount >= times {
+                    timer.invalidate()
+                    self.ringTimer = nil
+                    return
+                }
+                self.playRingOnce()
+            }
+        }
+    }
+
+    public func stopRinging() {
+        DispatchQueue.main.async { [weak self] in
+            self?.ringTimer?.invalidate()
+            self?.ringTimer = nil
+        }
+    }
+
+    private func playRingOnce() {
+        if let sound = NSSound(named: "Glass") ?? NSSound(named: "Ping") ?? NSSound(named: "Funk") {
+            sound.stop()
+            sound.play()
+        } else {
+            NSSound.beep()
+        }
     }
 
     public func requestAuthorizationIfPossible() {

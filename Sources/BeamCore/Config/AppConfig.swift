@@ -128,6 +128,7 @@ public enum ProtocolConstants {
     public static let eventChunk = "bl_chunk"
     public static let inlineTextLimitBytes = 110_000
     public static let chunkSizeBytes = 98_304 // 96 KB raw -> ~131 KB JSON frame
+    public static let localOnlyThresholdBytes: Int64 = 20 * 1_048_576 // 20 MB+ must use local LAN only
     public static let chunkPaceMilliseconds: UInt64 = 45
     public static let replayWindowMs: Int64 = 300_000
     public static let replayCacheCapacity = 512

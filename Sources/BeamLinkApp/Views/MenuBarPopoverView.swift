@@ -60,10 +60,16 @@ public struct MenuBarPopoverView: View {
         }
         .padding(14)
         .frame(width: 340)
+        .fixedSize(horizontal: true, vertical: true)
         .background(
             viewModel.preferences.liquidGlassEnabled
                 ? AnyShapeStyle(Color.clear)
                 : AnyShapeStyle(Color(nsColor: .windowBackgroundColor))
+        )
+        .background(
+            PopoverAutoResizer(
+                trigger: "\(viewModel.activeTransfers.count)-\(viewModel.recentTransfers.count)-\(viewModel.isRinging)-\(viewModel.lastFeedback ?? "")-\(viewModel.peers.count)"
+            )
         )
         .onChange(of: viewModel.shouldOpenScreenShareWindow) { _, shouldOpen in
             if shouldOpen {
@@ -307,6 +313,32 @@ public struct MenuBarPopoverView: View {
         case .local: return .green
         case .connecting, .reconnecting: return .yellow
         case .unconfigured, .unpaired, .error: return .red
+        }
+    }
+}
+
+private struct PopoverAutoResizer: NSViewRepresentable {
+    let trigger: String
+
+    func makeNSView(context: Context) -> NSView {
+        NSView()
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async { [weak nsView] in
+            guard let nsView,
+                  let window = nsView.window,
+                  let contentView = window.contentView else { return }
+            contentView.layoutSubtreeIfNeeded()
+            let targetHeight = max(120, ceil(contentView.fittingSize.height))
+            var frame = window.frame
+            if abs(frame.height - targetHeight) > 0.5 {
+                // Anchor top edge to the menu bar so the popover shrinks cleanly from the bottom.
+                let topY = frame.maxY
+                frame.size.height = targetHeight
+                frame.origin.y = topY - targetHeight
+                window.setFrame(frame, display: true, animate: false)
+            }
         }
     }
 }

@@ -35,6 +35,7 @@ public struct MenuBarPopoverView: View {
             devicesSection
             Divider()
             quickActionsSection
+            screenShareSection
             Toggle("Auto-sync clipboard", isOn: Binding(
                 get: { viewModel.preferences.autoSyncEnabled },
                 set: { viewModel.toggleAutoSync($0) }
@@ -66,6 +67,13 @@ public struct MenuBarPopoverView: View {
                 .stroke(Color.primary.opacity(0.14), lineWidth: 1)
         )
         .background(PopoverWindowConfigurator())
+        .onChange(of: viewModel.shouldOpenScreenShareWindow) { _, shouldOpen in
+            if shouldOpen {
+                NSApp.activate(ignoringOtherApps: true)
+                openWindow(id: "screen-share")
+                viewModel.shouldOpenScreenShareWindow = false
+            }
+        }
     }
 
     private var headerSection: some View {
@@ -157,6 +165,74 @@ public struct MenuBarPopoverView: View {
             }
             .buttonStyle(.plain)
             .help("Choose a file or media to send")
+        }
+    }
+
+    private var screenShareSection: some View {
+        HStack(spacing: 8) {
+            if viewModel.screenShareRole == .sharing {
+                Button {
+                    viewModel.stopScreenShare()
+                } label: {
+                    HStack(spacing: 6) {
+                        IconsaxIcon("close-circle", size: 15)
+                        Text("Stop Screen Share")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                    .background(Color.red.opacity(0.16))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7)
+                            .stroke(Color.red.opacity(0.35), lineWidth: 1)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+                .help("Stop sharing Mac screen")
+            } else if viewModel.screenShareRole == .viewing {
+                Button {
+                    NSApp.activate(ignoringOtherApps: true)
+                    openWindow(id: "screen-share")
+                } label: {
+                    HStack(spacing: 6) {
+                        IconsaxIcon("monitor", size: 15)
+                        Text("Open Screen Viewer")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                    .background(Color.accentColor.opacity(0.16))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7)
+                            .stroke(Color.accentColor.opacity(0.35), lineWidth: 1)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+                .help("Open live Android screen viewer")
+            } else {
+                Button {
+                    viewModel.startScreenShare()
+                } label: {
+                    HStack(spacing: 6) {
+                        IconsaxIcon("monitor", size: 15)
+                        Text("Share Screen")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                    .background(Color.primary.opacity(0.09))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7)
+                            .stroke(Color.primary.opacity(0.14), lineWidth: 1)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                    .contentShape(RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+                .help("Stream Mac screen & system audio to Android via WebRTC")
+            }
         }
     }
 

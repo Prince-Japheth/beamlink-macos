@@ -60,13 +60,15 @@ public final class AppViewModel: ObservableObject {
         self.deviceName = Host.current().localizedName ?? "Mac"
         self.engine = SyncEngine(deviceId: deviceId, deviceName: deviceName)
         self.preferences = keychain.loadPreferences()
-        if !UserDefaults.standard.bool(forKey: "migrated_glass_regular_v1") {
-            UserDefaults.standard.set(true, forKey: "migrated_glass_regular_v1")
+        if !UserDefaults.standard.bool(forKey: "migrated_defaults_v2") {
+            UserDefaults.standard.set(true, forKey: "migrated_defaults_v2")
             if self.preferences.liquidGlassStyle == .clear {
                 self.preferences.liquidGlassStyle = .regular
                 self.preferences.liquidGlassEnabled = true
-                keychain.savePreferences(self.preferences)
             }
+            // Exclude pictures from automatic clipboard sync by default.
+            self.preferences.syncImages = false
+            keychain.savePreferences(self.preferences)
         }
         self.launchAtLogin = LaunchAtLoginManager.isEnabled
 

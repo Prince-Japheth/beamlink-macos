@@ -287,17 +287,7 @@ public actor SyncEngine {
         let plaintext = try message.encode()
         let envelope = try EnvelopeCipher.sealEnvelope(plaintext: plaintext, keys: keys, senderId: deviceId)
         let data = try JSONEncoder().encode(envelope)
-        if isCloudJoined {
-            do {
-                try await client.sendEncodableBroadcast(event: ProtocolConstants.eventMessage, value: envelope)
-                return
-            } catch {
-                if localLan.send(event: ProtocolConstants.eventMessage, payloadJSON: data) {
-                    return
-                }
-                throw error
-            }
-        }
+        // Prefer direct E2EE local LAN whenever available (sub-2ms, immune to half-open cloud sockets).
         if localLan.send(event: ProtocolConstants.eventMessage, payloadJSON: data) {
             return
         }
@@ -306,17 +296,6 @@ public actor SyncEngine {
 
     private func sendChunkFrame(_ chunk: EncryptedChunkFrame) async throws {
         let data = try JSONEncoder().encode(chunk)
-        if isCloudJoined {
-            do {
-                try await client.sendEncodableBroadcast(event: ProtocolConstants.eventChunk, value: chunk)
-                return
-            } catch {
-                if localLan.send(event: ProtocolConstants.eventChunk, payloadJSON: data) {
-                    return
-                }
-                throw error
-            }
-        }
         if localLan.send(event: ProtocolConstants.eventChunk, payloadJSON: data) {
             return
         }
@@ -324,7 +303,9 @@ public actor SyncEngine {
     }
 
     private func emitEffectiveConnectionState(detail: String?) {
-        if isCloudJoined {
+        if isLanConnected && !isCloudJoined {
+            continuation.yield(.connectionState(.local, detail: "Using direct local Wi-Fi/LAN"))
+        } else if isCloudJoined {
             continuation.yield(.connectionState(.connected, detail: detail))
         } else if isLanConnected {
             continuation.yield(.connectionState(.local, detail: "Using direct local Wi-Fi/LAN"))

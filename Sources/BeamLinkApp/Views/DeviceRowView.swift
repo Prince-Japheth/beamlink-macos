@@ -1,4 +1,5 @@
 import BeamCore
+import BeamPlatform
 import SwiftUI
 
 public struct DeviceRowView: View {
@@ -14,8 +15,7 @@ public struct DeviceRowView: View {
 
     public var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: device.platform == "android" ? "smartphone" : "desktopcomputer")
-                .font(.title3)
+            IconsaxIcon(device.platform == "android" ? "mobile" : "monitor", size: 20)
                 .foregroundStyle(Color.accentColor)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 1) {
@@ -27,12 +27,12 @@ public struct DeviceRowView: View {
             }
             Spacer()
             Button(action: onPing) {
-                Image(systemName: "bell")
+                IconsaxIcon("notification", size: 15)
             }
             .buttonStyle(.borderless)
             .help("Ping device")
             Button(action: onSendFile) {
-                Image(systemName: "square.and.arrow.up")
+                IconsaxIcon("document-upload", size: 15)
             }
             .buttonStyle(.borderless)
             .help("Send file or media")

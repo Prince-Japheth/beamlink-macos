@@ -60,8 +60,11 @@ public struct MenuBarPopoverView: View {
         }
         .padding(14)
         .frame(width: 340)
-        .beamLiquidGlass(cornerRadius: 16)
-        .background(PopoverWindowConfigurator())
+        .background(
+            viewModel.preferences.liquidGlassEnabled
+                ? AnyShapeStyle(Color.clear)
+                : AnyShapeStyle(Color(nsColor: .windowBackgroundColor))
+        )
         .onChange(of: viewModel.shouldOpenScreenShareWindow) { _, shouldOpen in
             if shouldOpen {
                 NSApp.activate(ignoringOtherApps: true)
@@ -151,7 +154,7 @@ public struct MenuBarPopoverView: View {
                     viewModel.requestPhoneClipboard()
                 } label: {
                     HStack(spacing: 6) {
-                        IconsaxIcon("clipboard-text", size: 15)
+                        IconsaxIcon("received", size: 15)
                         Text("Get Phone Clip")
                             .font(.subheadline.weight(.medium))
                     }

@@ -6,9 +6,16 @@ public struct DeviceRowView: View {
     public let device: PairedDevice
     public let onPing: () -> Void
     public let onSendFile: () -> Void
+    public var isGlassStyle: Bool = false
 
-    public init(device: PairedDevice, onPing: @escaping () -> Void, onSendFile: @escaping () -> Void) {
+    public init(
+        device: PairedDevice,
+        isGlassStyle: Bool = false,
+        onPing: @escaping () -> Void,
+        onSendFile: @escaping () -> Void
+    ) {
         self.device = device
+        self.isGlassStyle = isGlassStyle
         self.onPing = onPing
         self.onSendFile = onSendFile
     }
@@ -38,10 +45,14 @@ public struct DeviceRowView: View {
             .buttonStyle(.borderless)
             .help("Send file or media")
         }
-        .padding(.vertical, 4)
-        .padding(.horizontal, 8)
-        .background(Color.primary.opacity(0.04))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .padding(.vertical, isGlassStyle ? 3 : 4)
+        .padding(.horizontal, isGlassStyle ? 4 : 8)
+        .background(
+            isGlassStyle
+                ? Color.clear
+                : Color.primary.opacity(0.04)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 

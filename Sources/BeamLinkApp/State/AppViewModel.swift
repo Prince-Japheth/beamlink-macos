@@ -377,6 +377,9 @@ public final class AppViewModel: ObservableObject {
                 self?.screenShareStatus = status
             }
         }
+        screenShare.onControlEvent = { event in
+            MacInputInjector.handle(event)
+        }
         screenShare.onSessionStopped = { [weak self] reason in
             Task { @MainActor [weak self] in
                 self?.screenShareRole = .idle
@@ -387,20 +390,36 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
-    public func startScreenShare() {
+    public func startScreenShare(withAudio: Bool = true) {
         guard !peers.isEmpty else {
             lastFeedback = "Connect your Android device first to share screen."
             return
         }
+        _ = MacInputInjector.ensureAccessibilityPermission(prompt: true)
         let ice = currentIceConfig()
         Task {
             do {
-                try await screenShare.startSharing(iceConfig: ice, captureAudio: true)
+                try await screenShare.startSharing(iceConfig: ice, captureAudio: withAudio)
                 lastFeedback = "Starting screen share..."
             } catch {
                 lastFeedback = "Screen share failed: \(error.localizedDescription)"
             }
         }
+    }
+
+    public func requestAndroidScreenShare() {
+        guard !peers.isEmpty else {
+            lastFeedback = "Connect your Android device first."
+            return
+        }
+        Task {
+            await engine.sendScreenShareRequest(ScreenShareRequestPayload(withAudio: true))
+            lastFeedback = "Requested Android screen share..."
+        }
+    }
+
+    public func sendRemoteControl(_ event: RemoteControlEvent) {
+        screenShare.sendControlEvent(event)
     }
 
     public func stopScreenShare() {
@@ -556,6 +575,9 @@ public final class AppViewModel: ObservableObject {
             screenShare.handleRemoteIce(ice)
         case .screenShareStopped(_, let stop):
             Task { await screenShare.handleRemoteStop(stop) }
+        case .screenShareRequested(let from, let req):
+            lastFeedback = "\(from) requested your Mac screen."
+            startScreenShare(withAudio: req.withAudio)
         case .transferFailed(let id, let reason):
             lastNotifiedProgress.removeValue(forKey: id)
             let failedName = activeTransfers.first(where: { $0.id == id })?.fileName ?? "Transfer"

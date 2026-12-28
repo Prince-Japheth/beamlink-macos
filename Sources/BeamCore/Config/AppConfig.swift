@@ -105,11 +105,11 @@ public enum ProtocolConstants {
     public static let eventChunk = "bl_chunk"
     public static let inlineTextLimitBytes = 110_000
     public static let chunkSizeBytes = 98_304 // 96 KB raw -> ~131 KB JSON frame
-    public static let chunkPaceMilliseconds: UInt64 = 30
+    public static let chunkPaceMilliseconds: UInt64 = 45
     public static let replayWindowMs: Int64 = 300_000
     public static let replayCacheCapacity = 512
-    public static let ackIntervalChunks = 16
-    public static let maxRetransmitRounds = 3
+    public static let ackIntervalChunks = 8
+    public static let maxRetransmitRounds = 4
     public static let heartbeatIntervalSeconds: UInt64 = 25
 }
 

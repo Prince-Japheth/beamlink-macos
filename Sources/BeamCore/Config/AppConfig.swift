@@ -64,6 +64,7 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
     public var maxAutoSyncMB: Int
     public var maxTransferMB: Int
     public var downloadsFolderPath: String
+    public var liquidGlassEnabled: Bool
     public var turnUrl: String
     public var turnUsername: String
     public var turnPassword: String
@@ -76,6 +77,7 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
         maxAutoSyncMB: Int = 25,
         maxTransferMB: Int = 250,
         downloadsFolderPath: String = SyncPreferences.defaultDownloadsPath,
+        liquidGlassEnabled: Bool = true,
         turnUrl: String = "",
         turnUsername: String = "",
         turnPassword: String = ""
@@ -87,6 +89,7 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
         self.maxAutoSyncMB = maxAutoSyncMB
         self.maxTransferMB = maxTransferMB
         self.downloadsFolderPath = downloadsFolderPath
+        self.liquidGlassEnabled = liquidGlassEnabled
         self.turnUrl = turnUrl
         self.turnUsername = turnUsername
         self.turnPassword = turnPassword
@@ -101,6 +104,7 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
         maxAutoSyncMB = try c.decodeIfPresent(Int.self, forKey: .maxAutoSyncMB) ?? 25
         maxTransferMB = try c.decodeIfPresent(Int.self, forKey: .maxTransferMB) ?? 250
         downloadsFolderPath = try c.decodeIfPresent(String.self, forKey: .downloadsFolderPath) ?? Self.defaultDownloadsPath
+        liquidGlassEnabled = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassEnabled) ?? true
         turnUrl = try c.decodeIfPresent(String.self, forKey: .turnUrl) ?? ""
         turnUsername = try c.decodeIfPresent(String.self, forKey: .turnUsername) ?? ""
         turnPassword = try c.decodeIfPresent(String.self, forKey: .turnPassword) ?? ""

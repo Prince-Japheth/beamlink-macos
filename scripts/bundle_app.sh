@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APP_NAME="KDEOnline"
+APP_NAME="BeamLink"
 APP_DIR="$ROOT/dist/${APP_NAME}.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
@@ -16,8 +16,8 @@ echo "Assembling ${APP_DIR}..."
 rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
-cp "$ROOT/.build/release/KDEOnlineApp" "$MACOS_DIR/KDEOnlineApp"
-chmod +x "$MACOS_DIR/KDEOnlineApp"
+cp "$ROOT/.build/release/BeamLinkApp" "$MACOS_DIR/BeamLinkApp"
+chmod +x "$MACOS_DIR/BeamLinkApp"
 
 if [ -f "$ROOT/Config/supabase.local.json" ]; then
   cp "$ROOT/Config/supabase.local.json" "$RESOURCES_DIR/supabase.local.json"
@@ -35,17 +35,17 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleExecutable</key>
-  <string>KDEOnlineApp</string>
+  <string>BeamLinkApp</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
-  <string>com.kdeonline.macos</string>
+  <string>com.beamlink.macos</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>KDE Online</string>
+  <string>BeamLink</string>
   <key>CFBundleDisplayName</key>
-  <string>KDE Online</string>
+  <string>BeamLink</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>

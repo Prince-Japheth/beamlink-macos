@@ -1,8 +1,8 @@
 import AppKit
 import Foundation
-import KDECore
-import KDEPlatform
-import KDERealtime
+import BeamCore
+import BeamPlatform
+import BeamRealtime
 import UniformTypeIdentifiers
 
 @MainActor
@@ -399,7 +399,7 @@ public final class AppViewModel: ObservableObject {
         if let idx = args.firstIndex(of: "--pair-code"), idx + 1 < args.count {
             return args[idx + 1]
         }
-        let dotfile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".kdeonline-pair")
+        let dotfile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".beamlink-pair")
         if let text = try? String(contentsOf: dotfile, encoding: .utf8) {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.hasPrefix(ProtocolConstants.pairingPrefix) {

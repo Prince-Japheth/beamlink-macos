@@ -59,6 +59,13 @@ public struct MenuBarPopoverView: View {
         }
         .padding(14)
         .frame(width: 340)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.primary.opacity(0.14), lineWidth: 1)
+        )
+        .background(PopoverWindowConfigurator())
     }
 
     private var headerSection: some View {
@@ -175,6 +182,37 @@ public struct MenuBarPopoverView: View {
         case .connected: return viewModel.peers.isEmpty ? .orange : .green
         case .connecting, .reconnecting: return .yellow
         case .unconfigured, .unpaired, .error: return .red
+        }
+    }
+}
+
+private struct PopoverWindowConfigurator: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { [weak view] in
+            configure(view?.window)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async { [weak nsView] in
+            configure(nsView?.window)
+        }
+    }
+
+    private func configure(_ window: NSWindow?) {
+        guard let window else { return }
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.contentView?.wantsLayer = true
+        window.contentView?.layer?.cornerRadius = 14
+        window.contentView?.layer?.masksToBounds = true
+        if let frameView = window.contentView?.superview {
+            frameView.wantsLayer = true
+            frameView.layer?.backgroundColor = NSColor.clear.cgColor
+            frameView.layer?.cornerRadius = 14
+            frameView.layer?.masksToBounds = true
         }
     }
 }

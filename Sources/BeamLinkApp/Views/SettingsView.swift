@@ -60,6 +60,16 @@ public struct SettingsView: View {
                 }
             }
 
+            Section("Appearance") {
+                Toggle("Liquid Glass popover", isOn: Binding(
+                    get: { viewModel.preferences.liquidGlassEnabled },
+                    set: { viewModel.preferences.liquidGlassEnabled = $0; viewModel.savePreferences() }
+                ))
+                Text("Uses macOS native Liquid Glass in the menu bar popover. Turn off for a solid classic background.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Clipboard Auto-Sync") {
                 Toggle("Enable auto-sync", isOn: Binding(
                     get: { viewModel.preferences.autoSyncEnabled },

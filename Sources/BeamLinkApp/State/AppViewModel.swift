@@ -60,6 +60,14 @@ public final class AppViewModel: ObservableObject {
         self.deviceName = Host.current().localizedName ?? "Mac"
         self.engine = SyncEngine(deviceId: deviceId, deviceName: deviceName)
         self.preferences = keychain.loadPreferences()
+        if !UserDefaults.standard.bool(forKey: "migrated_glass_regular_v1") {
+            UserDefaults.standard.set(true, forKey: "migrated_glass_regular_v1")
+            if self.preferences.liquidGlassStyle == .clear {
+                self.preferences.liquidGlassStyle = .regular
+                self.preferences.liquidGlassEnabled = true
+                keychain.savePreferences(self.preferences)
+            }
+        }
         self.launchAtLogin = LaunchAtLoginManager.isEnabled
 
         // Load Supabase config (Keychain -> local gitignored JSON)

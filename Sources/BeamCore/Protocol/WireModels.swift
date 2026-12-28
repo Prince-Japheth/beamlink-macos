@@ -178,6 +178,56 @@ public struct TransferCancelPayload: Codable, Sendable, Equatable {
     }
 }
 
+public struct RtcOfferPayload: Codable, Sendable, Equatable {
+    public var type: String = "rtc_offer"
+    public let sessionId: String
+    public let sdp: String
+    public let hasAudio: Bool
+
+    public init(sessionId: String, sdp: String, hasAudio: Bool = true) {
+        self.sessionId = sessionId
+        self.sdp = sdp
+        self.hasAudio = hasAudio
+    }
+}
+
+public struct RtcAnswerPayload: Codable, Sendable, Equatable {
+    public var type: String = "rtc_answer"
+    public let sessionId: String
+    public let sdp: String
+
+    public init(sessionId: String, sdp: String) {
+        self.sessionId = sessionId
+        self.sdp = sdp
+    }
+}
+
+public struct RtcIcePayload: Codable, Sendable, Equatable {
+    public var type: String = "rtc_ice"
+    public let sessionId: String
+    public let candidate: String
+    public let sdpMid: String?
+    public let sdpMLineIndex: Int
+
+    public init(sessionId: String, candidate: String, sdpMid: String?, sdpMLineIndex: Int) {
+        self.sessionId = sessionId
+        self.candidate = candidate
+        self.sdpMid = sdpMid
+        self.sdpMLineIndex = sdpMLineIndex
+    }
+}
+
+public struct ScreenShareStopPayload: Codable, Sendable, Equatable {
+    public var type: String = "screen_share_stop"
+    public let sessionId: String
+    public let reason: String
+
+    public init(sessionId: String, reason: String = "Stopped by user") {
+        self.sessionId = sessionId
+        self.reason = reason
+    }
+}
+
 public enum ControlMessage: Sendable, Equatable {
     case hello(HelloPayload)
     case ping(PingPayload)
@@ -187,6 +237,10 @@ public enum ControlMessage: Sendable, Equatable {
     case transferAck(TransferAckPayload)
     case transferComplete(TransferCompletePayload)
     case transferCancel(TransferCancelPayload)
+    case rtcOffer(RtcOfferPayload)
+    case rtcAnswer(RtcAnswerPayload)
+    case rtcIce(RtcIcePayload)
+    case screenShareStop(ScreenShareStopPayload)
 
     private struct TypeHeader: Decodable {
         let type: String
@@ -202,6 +256,10 @@ public enum ControlMessage: Sendable, Equatable {
         case .transferAck(let p): return try encoder.encode(p)
         case .transferComplete(let p): return try encoder.encode(p)
         case .transferCancel(let p): return try encoder.encode(p)
+        case .rtcOffer(let p): return try encoder.encode(p)
+        case .rtcAnswer(let p): return try encoder.encode(p)
+        case .rtcIce(let p): return try encoder.encode(p)
+        case .screenShareStop(let p): return try encoder.encode(p)
         }
     }
 
@@ -216,6 +274,10 @@ public enum ControlMessage: Sendable, Equatable {
         case "transfer_ack": return .transferAck(try decoder.decode(TransferAckPayload.self, from: data))
         case "transfer_complete": return .transferComplete(try decoder.decode(TransferCompletePayload.self, from: data))
         case "transfer_cancel": return .transferCancel(try decoder.decode(TransferCancelPayload.self, from: data))
+        case "rtc_offer": return .rtcOffer(try decoder.decode(RtcOfferPayload.self, from: data))
+        case "rtc_answer": return .rtcAnswer(try decoder.decode(RtcAnswerPayload.self, from: data))
+        case "rtc_ice": return .rtcIce(try decoder.decode(RtcIcePayload.self, from: data))
+        case "screen_share_stop": return .screenShareStop(try decoder.decode(ScreenShareStopPayload.self, from: data))
         default:
             throw DecodingError.dataCorrupted(
                 .init(codingPath: [], debugDescription: "Unknown control message type: \(header.type)")

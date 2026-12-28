@@ -11,6 +11,7 @@ public enum ScreenShareRole: Sendable, Equatable {
 /// Manages a peer-to-peer WebRTC session for two-way screen share + low-latency system/device audio data channel.
 public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
     public static let audioChannelLabel = "beamlink-audio"
+    public static let controlChannelLabel = "beamlink-control"
 
     private let factory: RTCPeerConnectionFactory
     private let queue = DispatchQueue(label: "com.beamlink.webrtc")
@@ -18,6 +19,7 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
     private var localVideoSource: RTCVideoSource?
     private var localVideoCapturer: RTCVideoCapturer?
     private var audioDataChannel: RTCDataChannel?
+    private var controlDataChannel: RTCDataChannel?
     private var capturer: MacScreenCapturer?
     private let audioPlayer = PcmAudioPlayer()
     private var pendingRemoteIce: [RTCIceCandidate] = []
@@ -35,6 +37,7 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
     public var onAnswerCreated: (@Sendable (RtcAnswerPayload) -> Void)?
     public var onIceCandidate: (@Sendable (RtcIcePayload) -> Void)?
     public var onRemoteVideoTrack: (@Sendable (RTCVideoTrack?) -> Void)?
+    public var onControlEvent: (@Sendable (RemoteControlEvent) -> Void)?
     public private(set) var latestRemoteVideoTrack: RTCVideoTrack?
     public var onStateChanged: (@Sendable (ScreenShareRole, String) -> Void)?
     public var onSessionStopped: (@Sendable (String?) -> Void)?
@@ -74,6 +77,12 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
                 dc.delegate = self
                 self.audioDataChannel = dc
             }
+        }
+        let ctrlConfig = RTCDataChannelConfiguration()
+        ctrlConfig.isOrdered = true
+        if let ctrl = pc.dataChannel(forLabel: Self.controlChannelLabel, configuration: ctrlConfig) {
+            ctrl.delegate = self
+            self.controlDataChannel = ctrl
         }
 
         let screenCapturer = MacScreenCapturer(
@@ -203,6 +212,12 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
         }
     }
 
+    public func sendControlEvent(_ event: RemoteControlEvent) {
+        guard let dc = controlDataChannel, dc.readyState == .open,
+              let data = try? JSONEncoder().encode(event) else { return }
+        dc.sendData(RTCDataBuffer(data: data, isBinary: false))
+    }
+
     public func stop() async -> ScreenShareStopPayload? {
         let sid = activeSessionId
         await stopInternal(sendSignal: false)
@@ -222,6 +237,8 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
         audioPlayer.stop()
         audioDataChannel?.close()
         audioDataChannel = nil
+        controlDataChannel?.close()
+        controlDataChannel = nil
         peerConnection?.close()
         peerConnection = nil
         localVideoSource = nil
@@ -314,6 +331,9 @@ extension WebRTCScreenShareManager: RTCPeerConnectionDelegate {
         if dataChannel.label == Self.audioChannelLabel {
             dataChannel.delegate = self
             audioDataChannel = dataChannel
+        } else if dataChannel.label == Self.controlChannelLabel {
+            dataChannel.delegate = self
+            controlDataChannel = dataChannel
         }
     }
 
@@ -328,6 +348,12 @@ extension WebRTCScreenShareManager: RTCDataChannelDelegate {
     public func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {}
 
     public func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
+        if dataChannel.label == WebRTCScreenShareManager.controlChannelLabel && !buffer.isBinary {
+            if let event = try? JSONDecoder().decode(RemoteControlEvent.self, from: buffer.data) {
+                onControlEvent?(event)
+            }
+            return
+        }
         guard buffer.isBinary, role == .viewing else { return }
         audioPlayer.enqueuePcm(buffer.data)
     }

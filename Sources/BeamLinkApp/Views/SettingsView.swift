@@ -96,11 +96,24 @@ public struct SettingsView: View {
 
             Section("Storage & Startup") {
                 LabeledContent("Downloads folder") {
-                    Text(viewModel.preferences.downloadsFolderPath)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    HStack(spacing: 6) {
+                        Text(viewModel.preferences.downloadsFolderPath)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(viewModel.preferences.downloadsFolderPath)
+                        Button("Choose…") {
+                            viewModel.chooseDownloadsFolder()
+                        }
+                        .controlSize(.small)
+                        .help("Pick a folder for received files")
+                        Button("Reset") {
+                            viewModel.resetDownloadsFolder()
+                        }
+                        .controlSize(.small)
+                        .help("Reset to ~/Downloads/BeamLink")
+                    }
                 }
                 Toggle("Launch at login", isOn: Binding(
                     get: { viewModel.launchAtLogin },

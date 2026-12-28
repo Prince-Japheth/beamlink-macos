@@ -5,6 +5,7 @@ public enum ConnectionState: String, Sendable, Equatable {
     case unpaired = "Not Paired"
     case connecting = "Connecting..."
     case connected = "Connected"
+    case local = "Connected (Local)"
     case reconnecting = "Reconnecting..."
     case error = "Error"
 }

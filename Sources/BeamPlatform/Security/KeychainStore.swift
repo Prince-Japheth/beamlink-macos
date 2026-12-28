@@ -1,5 +1,5 @@
 import Foundation
-import KDECore
+import BeamCore
 import Security
 
 public final class KeychainStore: @unchecked Sendable {
@@ -7,11 +7,11 @@ public final class KeychainStore: @unchecked Sendable {
     private let lock = NSLock()
     private let fallbackDir: URL
 
-    public init(service: String = "com.kdeonline.macos") {
+    public init(service: String = "com.beamlink.macos") {
         self.service = service
         self.fallbackDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("KDEOnline", isDirectory: true)
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".kdeonline", isDirectory: true)
+            .appendingPathComponent("BeamLink", isDirectory: true)
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".beamlink", isDirectory: true)
     }
 
     public func loadOrCreateDeviceId() -> String {

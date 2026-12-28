@@ -231,7 +231,28 @@ public struct MenuBarPopoverView: View {
                     .contentShape(RoundedRectangle(cornerRadius: 7))
                 }
                 .buttonStyle(.plain)
-                .help("Stream Mac screen & system audio to Android via WebRTC")
+                .help("Stream Mac screen & system audio to Android")
+
+                Button {
+                    viewModel.requestAndroidScreenShare()
+                } label: {
+                    HStack(spacing: 6) {
+                        IconsaxIcon("mobile", size: 15)
+                        Text("View Android")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                    .background(Color.primary.opacity(0.09))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7)
+                            .stroke(Color.primary.opacity(0.14), lineWidth: 1)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                    .contentShape(RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+                .help("Request your Android phone to share its screen")
             }
         }
     }

@@ -13,6 +13,24 @@ public struct MenuBarPopoverView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             headerSection
+            if viewModel.isRinging {
+                HStack(spacing: 8) {
+                    IconsaxIcon("notification", size: 14)
+                        .foregroundStyle(.red)
+                    Text("Ringing...")
+                        .font(.subheadline.weight(.medium))
+                    Spacer()
+                    Button("Stop Ringing") {
+                        viewModel.stopRinging()
+                    }
+                    .controlSize(.small)
+                    .help("Stop ping ringtone")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.red.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
             Divider()
             devicesSection
             Divider()

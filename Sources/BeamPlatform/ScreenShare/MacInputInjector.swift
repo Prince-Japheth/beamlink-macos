@@ -1,0 +1,100 @@
+import AppKit
+import ApplicationServices
+import BeamCore
+import CoreGraphics
+import Foundation
+
+/// Injects normalized remote mouse/touch and keyboard events into macOS using CGEvent.
+public enum MacInputInjector {
+    public static func ensureAccessibilityPermission(prompt: Bool = false) -> Bool {
+        if prompt {
+            let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+            return AXIsProcessTrustedWithOptions(options)
+        }
+        return AXIsProcessTrusted()
+    }
+
+    public static func handle(_ event: RemoteControlEvent) {
+        guard ensureAccessibilityPermission(prompt: false) else { return }
+        let bounds = CGDisplayBounds(CGMainDisplayID())
+        let px = bounds.origin.x + clamp01(event.x) * bounds.width
+        let py = bounds.origin.y + clamp01(event.y) * bounds.height
+        let point = CGPoint(x: px, y: py)
+
+        switch event.kind {
+        case "tap":
+            postMouse(.mouseMoved, at: point, button: .left)
+            postMouse(.leftMouseDown, at: point, button: .left)
+            postMouse(.leftMouseUp, at: point, button: .left)
+        case "right_click":
+            postMouse(.mouseMoved, at: point, button: .right)
+            postMouse(.rightMouseDown, at: point, button: .right)
+            postMouse(.rightMouseUp, at: point, button: .right)
+        case "down":
+            postMouse(.mouseMoved, at: point, button: .left)
+            postMouse(.leftMouseDown, at: point, button: .left)
+        case "move":
+            postMouse(.leftMouseDragged, at: point, button: .left)
+        case "up":
+            postMouse(.leftMouseUp, at: point, button: .left)
+        case "scroll":
+            let wheelY = Int32((event.dy * 60.0).rounded())
+            let wheelX = Int32((event.dx * 60.0).rounded())
+            if let scroll = CGEvent(
+                scrollWheelEvent2Source: nil,
+                units: .pixel,
+                wheelCount: 2,
+                wheel1: wheelY,
+                wheel2: wheelX,
+                wheel3: 0
+            ) {
+                scroll.post(tap: .cghidEventTap)
+            }
+        case "text":
+            guard let text = event.text, !text.isEmpty else { return }
+            let chars = Array(text.utf16)
+            if let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
+               let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) {
+                down.keyboardSetUnicodeString(stringLength: chars.count, unicodeString: chars)
+                up.keyboardSetUnicodeString(stringLength: chars.count, unicodeString: chars)
+                down.post(tap: .cghidEventTap)
+                up.post(tap: .cghidEventTap)
+            }
+        case "key":
+            guard let keyName = event.key?.lowercased(),
+                  let code = keyCode(for: keyName) else { return }
+            if let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
+               let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false) {
+                down.post(tap: .cghidEventTap)
+                up.post(tap: .cghidEventTap)
+            }
+        default:
+            break
+        }
+    }
+
+    private static func postMouse(_ type: CGEventType, at point: CGPoint, button: CGMouseButton) {
+        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: button)?
+            .post(tap: .cghidEventTap)
+    }
+
+    private static func clamp01(_ v: Double) -> Double {
+        max(0.0, min(1.0, v))
+    }
+
+    private static func keyCode(for name: String) -> CGKeyCode? {
+        switch name {
+        case "return", "enter": return 36
+        case "backspace", "delete": return 51
+        case "tab": return 48
+        case "space": return 49
+        case "escape", "esc": return 53
+        case "left": return 123
+        case "right": return 124
+        case "down": return 125
+        case "up": return 126
+        default: return nil
+        }
+    }
+}
+

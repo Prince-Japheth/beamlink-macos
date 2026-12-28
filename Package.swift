@@ -12,6 +12,9 @@ let package = Package(
         .library(name: "BeamPlatform", targets: ["BeamPlatform"]),
         .executable(name: "BeamLinkApp", targets: ["BeamLinkApp"])
     ],
+    dependencies: [
+        .package(url: "https://github.com/stasel/WebRTC.git", exact: "159.0.0")
+    ],
     targets: [
         .target(
             name: "BeamCore",
@@ -24,12 +27,20 @@ let package = Package(
         ),
         .target(
             name: "BeamPlatform",
-            dependencies: ["BeamCore"],
+            dependencies: [
+                "BeamCore",
+                .product(name: "WebRTC", package: "WebRTC")
+            ],
             path: "Sources/BeamPlatform"
         ),
         .executableTarget(
             name: "BeamLinkApp",
-            dependencies: ["BeamCore", "BeamRealtime", "BeamPlatform"],
+            dependencies: [
+                "BeamCore",
+                "BeamRealtime",
+                "BeamPlatform",
+                .product(name: "WebRTC", package: "WebRTC")
+            ],
             path: "Sources/BeamLinkApp"
         ),
         .testTarget(
@@ -44,4 +55,3 @@ let package = Package(
         )
     ]
 )
-

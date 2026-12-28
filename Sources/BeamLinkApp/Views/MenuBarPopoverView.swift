@@ -1,4 +1,5 @@
 import BeamCore
+import BeamPlatform
 import SwiftUI
 
 public struct MenuBarPopoverView: View {
@@ -58,7 +59,7 @@ public struct MenuBarPopoverView: View {
             Button {
                 viewModel.reconnect()
             } label: {
-                Image(systemName: "arrow.clockwise")
+                IconsaxIcon("refresh", size: 15)
             }
             .buttonStyle(.borderless)
             .help("Reconnect")
@@ -92,16 +93,22 @@ public struct MenuBarPopoverView: View {
             Button {
                 viewModel.sendClipboardNow()
             } label: {
-                Label("Send Clipboard", systemImage: "doc.on.clipboard")
-                    .frame(maxWidth: .infinity)
+                HStack(spacing: 5) {
+                    IconsaxIcon("clipboard-export", size: 14)
+                    Text("Send Clipboard")
+                }
+                .frame(maxWidth: .infinity)
             }
             .controlSize(.small)
 
             Button {
                 viewModel.pickAndSendFile()
             } label: {
-                Label("Send File", systemImage: "paperplane")
-                    .frame(maxWidth: .infinity)
+                HStack(spacing: 5) {
+                    IconsaxIcon("send-2", size: 14)
+                    Text("Send File")
+                }
+                .frame(maxWidth: .infinity)
             }
             .controlSize(.small)
         }

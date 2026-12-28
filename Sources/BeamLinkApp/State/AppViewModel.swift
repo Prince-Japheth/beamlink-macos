@@ -635,7 +635,7 @@ public final class AppViewModel: ObservableObject {
             notifications.showTransferProgress(
                 id: record.id,
                 title: "\(verb) \(record.fileName)",
-                body: formatBytes(0) + " / " + formatBytes(record.totalBytes),
+                body: "\(formatBytes(record.totalBytes)) • Track progress in BeamLink",
                 progress: 0
             )
             lastNotifiedProgress[record.id] = (Date(), 0)

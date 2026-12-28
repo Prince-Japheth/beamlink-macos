@@ -60,6 +60,54 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
   <string>NSApplication</string>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>NSServices</key>
+  <array>
+    <dict>
+      <key>NSMenuItem</key>
+      <dict>
+        <key>default</key>
+        <string>Send File via BeamLink</string>
+      </dict>
+      <key>NSMessage</key>
+      <string>sendFilesViaBeamLink</string>
+      <key>NSPortName</key>
+      <string>BeamLink</string>
+      <key>NSIconName</key>
+      <string>NSActionTemplate</string>
+      <key>NSRequiredContext</key>
+      <dict>
+        <key>NSTextContent</key>
+        <string>FilePath</string>
+      </dict>
+      <key>NSSendTypes</key>
+      <array>
+        <string>NSFilenamesPboardType</string>
+        <string>public.file-url</string>
+        <string>public.plain-text</string>
+      </array>
+      <key>NSSendFileTypes</key>
+      <array>
+        <string>public.item</string>
+      </array>
+    </dict>
+    <dict>
+      <key>NSMenuItem</key>
+      <dict>
+        <key>default</key>
+        <string>Send Text via BeamLink</string>
+      </dict>
+      <key>NSMessage</key>
+      <string>sendTextViaBeamLink</string>
+      <key>NSPortName</key>
+      <string>BeamLink</string>
+      <key>NSIconName</key>
+      <string>NSActionTemplate</string>
+      <key>NSSendTypes</key>
+      <array>
+        <string>public.utf8-plain-text</string>
+      </array>
+    </dict>
+  </array>
 </dict>
 </plist>
 EOF
@@ -67,5 +115,6 @@ EOF
 echo "Ad-hoc signing ${APP_DIR}..."
 codesign --force --deep --sign - "$APP_DIR"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_DIR" 2>/dev/null || true
+/System/Library/CoreServices/pbs -update 2>/dev/null || true
 echo "Done: ${APP_DIR}"
 

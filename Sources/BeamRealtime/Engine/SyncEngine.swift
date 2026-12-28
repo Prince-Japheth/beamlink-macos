@@ -13,6 +13,10 @@ public enum SyncEvent: Sendable {
     case outgoingCompleted(id: String)
     case transferCancelled(id: String, reason: String)
     case transferFailed(id: String, reason: String)
+    case rtcOfferReceived(from: String, payload: RtcOfferPayload)
+    case rtcAnswerReceived(from: String, payload: RtcAnswerPayload)
+    case rtcIceReceived(from: String, payload: RtcIcePayload)
+    case screenShareStopped(from: String, payload: ScreenShareStopPayload)
     case statusError(String)
 }
 
@@ -110,6 +114,22 @@ public actor SyncEngine {
 
     public func sendPing(message: String = "Ping from \(Host.current().localizedName ?? "Mac")") async {
         try? await sendControl(.ping(PingPayload(message: message)))
+    }
+
+    public func sendRtcOffer(_ payload: RtcOfferPayload) async {
+        try? await sendControl(.rtcOffer(payload))
+    }
+
+    public func sendRtcAnswer(_ payload: RtcAnswerPayload) async {
+        try? await sendControl(.rtcAnswer(payload))
+    }
+
+    public func sendRtcIce(_ payload: RtcIcePayload) async {
+        try? await sendControl(.rtcIce(payload))
+    }
+
+    public func sendScreenShareStop(_ payload: ScreenShareStopPayload) async {
+        try? await sendControl(.screenShareStop(payload))
     }
 
     public func sendClipboardText(_ text: String, forceNotify: Bool = false) async {
@@ -365,6 +385,14 @@ public actor SyncEngine {
             await sender.handleCancel(cancel)
             await receiver.cancel(transferId: cancel.transferId)
             continuation.yield(.transferCancelled(id: cancel.transferId, reason: cancel.reason))
+        case .rtcOffer(let offer):
+            continuation.yield(.rtcOfferReceived(from: senderName, payload: offer))
+        case .rtcAnswer(let answer):
+            continuation.yield(.rtcAnswerReceived(from: senderName, payload: answer))
+        case .rtcIce(let ice):
+            continuation.yield(.rtcIceReceived(from: senderName, payload: ice))
+        case .screenShareStop(let stop):
+            continuation.yield(.screenShareStopped(from: senderName, payload: stop))
         }
     }
 

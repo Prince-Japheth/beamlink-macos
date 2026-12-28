@@ -76,24 +76,17 @@ public final class ShareViewController: NSViewController {
         }
 
         group.notify(queue: .main) { [weak self] in
-            var userInfo: [String: Any] = [:]
-            if !filePaths.isEmpty {
-                userInfo["files"] = filePaths
-            }
-            if !textItems.isEmpty {
-                userInfo["text"] = textItems.joined(separator: "\n")
-            }
-
-            if !userInfo.isEmpty {
-                // Ensure main BeamLink app is running so it can receive the notification.
-                let running = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.beamlink.macos").isEmpty
-                if !running, let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.beamlink.macos") {
-                    NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration())
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                        Self.post(userInfo)
-                    }
-                } else {
-                    Self.post(userInfo)
+            if !filePaths.isEmpty || !textItems.isEmpty {
+                var components = URLComponents()
+                components.scheme = "beamlink"
+                components.host = "share"
+                var queryItems: [URLQueryItem] = filePaths.map { URLQueryItem(name: "file", value: $0) }
+                if !textItems.isEmpty {
+                    queryItems.append(URLQueryItem(name: "text", value: textItems.joined(separator: "\n")))
+                }
+                components.queryItems = queryItems
+                if let url = components.url {
+                    NSWorkspace.shared.open(url)
                 }
             }
             self?.finish()
@@ -113,3 +106,4 @@ public final class ShareViewController: NSViewController {
         extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
     }
 }
+

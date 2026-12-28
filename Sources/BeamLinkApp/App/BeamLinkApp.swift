@@ -1,10 +1,10 @@
-import KDECore
-import KDEPlatform
-import KDERealtime
+import BeamCore
+import BeamPlatform
+import BeamRealtime
 import SwiftUI
 
 @main
-struct KDEOnlineApp: App {
+struct BeamLinkApp: App {
     @StateObject private var viewModel = AppViewModel()
 
     var body: some Scene {
@@ -12,11 +12,11 @@ struct KDEOnlineApp: App {
             MenuBarPopoverView(viewModel: viewModel)
         } label: {
             Image(nsImage: viewModel.menuBarImage)
-                .accessibilityLabel("KDE Online")
+                .accessibilityLabel("BeamLink")
         }
         .menuBarExtraStyle(.window)
 
-        Window("KDE Online", id: "settings") {
+        Window("BeamLink", id: "settings") {
             SettingsWindowView(viewModel: viewModel)
                 .frame(minWidth: 500, minHeight: 520)
         }

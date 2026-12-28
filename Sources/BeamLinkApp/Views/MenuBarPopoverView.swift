@@ -49,7 +49,7 @@ public struct MenuBarPopoverView: View {
         unifiedCardLayout
             .frame(width: 340)
             .fixedSize(horizontal: true, vertical: true)
-            .padding(14)
+            .padding(32)
             .onChange(of: layoutTrigger) { _, _ in
                 onContentSizeChanged()
             }

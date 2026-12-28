@@ -402,8 +402,14 @@ public final class AppViewModel: ObservableObject {
                 self?.screenShareStatus = status
             }
         }
-        screenShare.onControlEvent = { event in
+        screenShare.onControlEvent = { [weak self] event in
             MacInputInjector.handle(event)
+            if event.kind == "tap" {
+                DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                    guard MacInputInjector.isFocusedElementTextInput() else { return }
+                    self?.screenShare.sendControlEvent(RemoteControlEvent(kind: "ime", text: "show"))
+                }
+            }
         }
         screenShare.onSessionStopped = { [weak self] reason in
             Task { @MainActor [weak self] in

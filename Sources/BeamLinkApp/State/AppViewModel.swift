@@ -335,6 +335,11 @@ public final class AppViewModel: ObservableObject {
         Task { await engine.cancelTransfer(id: record.id, direction: record.direction) }
     }
 
+    public func clearRecentTransfers() {
+        recentTransfers.removeAll()
+        lastFeedback = "Cleared recent history."
+    }
+
     public func revealInFinder(_ path: String) {
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     }

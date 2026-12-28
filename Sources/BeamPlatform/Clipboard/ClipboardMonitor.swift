@@ -90,10 +90,14 @@ public final class ClipboardMonitor {
                firstURL.isFileURL {
                 let isDir = (try? firstURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
                 if !isDir {
+                    let mime = MimeTypeHelper.mimeType(for: firstURL)
+                    // Honor syncImages == false even when a copied image arrives as a file:// URL.
+                    if respectAutoSyncFlags && mime.hasPrefix("image/") && !prefs.syncImages {
+                        return nil
+                    }
                     let size = (try? FileManager.default.attributesOfItem(atPath: firstURL.path)[.size] as? NSNumber)?.int64Value ?? 0
                     let cap = respectAutoSyncFlags ? prefs.maxAutoSyncBytes : prefs.maxTransferBytes
                     if size > 0 && size <= cap {
-                        let mime = MimeTypeHelper.mimeType(for: firstURL)
                         let hash = "file:\(firstURL.path):\(size)"
                         return .fileURL(firstURL, mimeType: mime, fileName: firstURL.lastPathComponent, sizeBytes: size, hash: hash)
                     }
@@ -102,6 +106,7 @@ public final class ClipboardMonitor {
         }
 
         // 2. Images (PNG preferred, TIFF converted to PNG for compact transfer).
+        let hasImageData = availableTypes.contains(.png) || availableTypes.contains(.tiff)
         if !respectAutoSyncFlags || prefs.syncImages {
             if let pngData = pasteboard.data(forType: .png), !pngData.isEmpty {
                 return writeTempImage(pngData: pngData)
@@ -111,6 +116,9 @@ public final class ClipboardMonitor {
                let pngData = bitmap.representation(using: .png, properties: [:]) {
                 return writeTempImage(pngData: pngData)
             }
+        } else if respectAutoSyncFlags && hasImageData {
+            // Do not fall through to text (e.g. image alt-text/filename) when images are excluded.
+            return nil
         }
 
         // 3. Plain text / URLs.

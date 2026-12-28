@@ -29,6 +29,7 @@ public struct TransferListView: View {
                                     .foregroundStyle(.secondary)
                             }
                             .buttonStyle(.borderless)
+                            .help("Cancel transfer")
                         }
                         ProgressView(value: item.progress)
                             .progressViewStyle(.linear)
@@ -42,8 +43,9 @@ public struct TransferListView: View {
                     .foregroundStyle(.secondary)
                 ForEach(viewModel.recentTransfers.prefix(5)) { item in
                     HStack(spacing: 6) {
-                        IconsaxIcon(item.direction == .incoming ? "arrow-down" : "arrow-up", size: 13)
+                        IconsaxIcon(item.direction == .incoming ? "received" : "send", size: 13)
                             .foregroundStyle(.secondary)
+                            .help(item.direction == .incoming ? "Received" : "Sent")
                         VStack(alignment: .leading, spacing: 0) {
                             Text(item.fileName)
                                 .font(.caption)

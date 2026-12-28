@@ -17,6 +17,7 @@ public struct PairingView: View {
                 Circle()
                     .fill(statusColor)
                     .frame(width: 8, height: 8)
+                    .help(statusSummary)
                 Text(statusSummary)
                     .font(.subheadline.weight(.medium))
                 Spacer()
@@ -30,6 +31,7 @@ public struct PairingView: View {
                         }
                     }
                     .controlSize(.small)
+                    .help("Ring paired device")
                 }
             }
             .padding(.horizontal, 12)
@@ -70,6 +72,7 @@ public struct PairingView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 6) {
                         IconsaxIcon("shield-tick", size: 16)
+                            .help("End-to-end encryption key fingerprint")
                         Text("Fingerprint: \(viewModel.fingerprint)")
                             .font(.headline.monospaced())
                     }
@@ -97,14 +100,17 @@ public struct PairingView: View {
                             viewModel.copyPairingCode()
                         }
                         .disabled(viewModel.pairingCode.isEmpty)
+                        .help("Copy pairing code to clipboard")
 
                         Button("Rotate Key") {
                             viewModel.rotatePairingKey()
                         }
+                        .help("Generate a new encryption key (requires re-pairing)")
 
                         Button("Unpair", role: .destructive) {
                             viewModel.unpair()
                         }
+                        .help("Remove paired key from this Mac")
                     }
                     .controlSize(.small)
                 }
@@ -128,6 +134,7 @@ public struct PairingView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(pasteCodeInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .help("Pair using the entered Android code")
                 }
             }
 

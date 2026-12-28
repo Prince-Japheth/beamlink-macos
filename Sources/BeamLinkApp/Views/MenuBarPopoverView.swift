@@ -32,7 +32,7 @@ public struct MenuBarPopoverView: View {
     }
 
     private var useModularGlass: Bool {
-        glassStyle != .off && viewModel.preferences.liquidGlassModularLayout
+        false
     }
 
     private var hasTransfersOrFeedback: Bool {
@@ -46,19 +46,13 @@ public struct MenuBarPopoverView: View {
     }
 
     public var body: some View {
-        Group {
-            if useModularGlass {
-                modularControlCenterLayout
-            } else {
-                unifiedCardLayout
+        unifiedCardLayout
+            .frame(width: 340)
+            .fixedSize(horizontal: true, vertical: true)
+            .padding(14)
+            .onChange(of: layoutTrigger) { _, _ in
+                onContentSizeChanged()
             }
-        }
-        .frame(width: 340)
-        .fixedSize(horizontal: true, vertical: true)
-        .padding(14)
-        .onChange(of: layoutTrigger) { _, _ in
-            onContentSizeChanged()
-        }
     }
 
     // MARK: - Floating Control Center Modules (macOS 26/27 Liquid Glass)
@@ -305,11 +299,11 @@ public struct MenuBarPopoverView: View {
             style: glassStyle,
             tintOpacity: tintOpacity,
             interactive: false,
-            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
         )
         .overlay {
             if glassStyle == .off {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .stroke(Color.primary.opacity(0.14), lineWidth: 1)
                     .allowsHitTesting(false)
             }

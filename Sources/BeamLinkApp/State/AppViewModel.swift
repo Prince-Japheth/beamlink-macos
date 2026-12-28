@@ -110,6 +110,28 @@ public final class AppViewModel: ObservableObject {
         Task { await engine.updatePreferences(preferences) }
     }
 
+    public func chooseDownloadsFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose Folder"
+        panel.message = "Select where BeamLink should save received files."
+        panel.directoryURL = URL(fileURLWithPath: preferences.downloadsFolderPath, isDirectory: true)
+        if panel.runModal() == .OK, let url = panel.url {
+            preferences.downloadsFolderPath = url.path
+            savePreferences()
+            lastFeedback = "Downloads folder set to \(url.lastPathComponent)."
+        }
+    }
+
+    public func resetDownloadsFolder() {
+        preferences.downloadsFolderPath = SyncPreferences.defaultDownloadsPath
+        savePreferences()
+        lastFeedback = "Downloads folder reset to default."
+    }
+
     public func setLaunchAtLogin(_ enabled: Bool) {
         do {
             try LaunchAtLoginManager.setEnabled(enabled)

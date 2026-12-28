@@ -7,8 +7,10 @@ import SwiftUI
 @MainActor
 final class BeamLinkAppDelegate: NSObject, NSApplicationDelegate {
     private var servicesProvider: FinderServicesProvider?
+    private let seasonIconManager = SeasonIconManager()
 
     func bind(viewModel: AppViewModel) {
+        seasonIconManager.start()
         guard servicesProvider == nil else { return }
         let provider = viewModel.makeServicesProvider()
         self.servicesProvider = provider
@@ -17,6 +19,7 @@ final class BeamLinkAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        seasonIconManager.start()
         if let provider = servicesProvider {
             NSApp.servicesProvider = provider
             NSUpdateDynamicServices()

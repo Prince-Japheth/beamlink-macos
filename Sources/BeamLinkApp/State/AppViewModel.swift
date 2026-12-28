@@ -18,6 +18,7 @@ public final class AppViewModel: ObservableObject {
     @Published public var publishableKeyText: String = ""
     @Published public var preferences: SyncPreferences
     @Published public var launchAtLogin: Bool = false
+    @Published public var isRinging: Bool = false
     @Published public var lastFeedback: String?
 
     private let keychain = KeychainStore()
@@ -75,6 +76,12 @@ public final class AppViewModel: ObservableObject {
         }
 
         refreshPairingDisplay()
+        notifications.onStopRingRequested = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.isRinging = false
+                self?.lastFeedback = "Ringing stopped."
+            }
+        }
         notifications.requestAuthorizationIfPossible()
         clipboardMonitor.start()
         observeEngine()
@@ -323,6 +330,12 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
+    public func stopRinging() {
+        notifications.stopRinging()
+        isRinging = false
+        lastFeedback = "Ringing stopped."
+    }
+
     private func handle(_ event: SyncEvent) {
         switch event {
         case .connectionState(let state, let detail):
@@ -335,8 +348,9 @@ public final class AppViewModel: ObservableObject {
                 peers.append(peer)
             }
         case .pingReceived(let from, let message):
+            isRinging = true
             notifications.startRinging()
-            notifications.notify(title: "Ringing from \(from)", body: message, sound: true)
+            notifications.showPingNotification(title: "Ringing from \(from)", body: message)
             lastFeedback = "Ringing from \(from)"
         case .pongReceived(let from, let message):
             lastFeedback = "\(from): \(message)"

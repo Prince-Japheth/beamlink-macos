@@ -237,6 +237,15 @@ public struct ScreenShareRequestPayload: Codable, Sendable, Equatable {
     }
 }
 
+public struct RemoteControlPayload: Codable, Sendable, Equatable {
+    public var type: String = "remote_control"
+    public let event: RemoteControlEvent
+
+    public init(event: RemoteControlEvent) {
+        self.event = event
+    }
+}
+
 public struct RemoteControlEvent: Codable, Sendable, Equatable {
     public let kind: String // "tap", "right_click", "down", "move", "up", "scroll", "swipe", "text", "key"
     public let x: Double
@@ -285,6 +294,7 @@ public enum ControlMessage: Sendable, Equatable {
     case rtcIce(RtcIcePayload)
     case screenShareStop(ScreenShareStopPayload)
     case screenShareRequest(ScreenShareRequestPayload)
+    case remoteControl(RemoteControlPayload)
 
     private struct TypeHeader: Decodable {
         let type: String
@@ -305,6 +315,7 @@ public enum ControlMessage: Sendable, Equatable {
         case .rtcIce(let p): return try encoder.encode(p)
         case .screenShareStop(let p): return try encoder.encode(p)
         case .screenShareRequest(let p): return try encoder.encode(p)
+        case .remoteControl(let p): return try encoder.encode(p)
         }
     }
 
@@ -324,6 +335,7 @@ public enum ControlMessage: Sendable, Equatable {
         case "rtc_ice": return .rtcIce(try decoder.decode(RtcIcePayload.self, from: data))
         case "screen_share_stop": return .screenShareStop(try decoder.decode(ScreenShareStopPayload.self, from: data))
         case "screen_share_request": return .screenShareRequest(try decoder.decode(ScreenShareRequestPayload.self, from: data))
+        case "remote_control": return .remoteControl(try decoder.decode(RemoteControlPayload.self, from: data))
         default:
             throw DecodingError.dataCorrupted(
                 .init(codingPath: [], debugDescription: "Unknown control message type: \(header.type)")

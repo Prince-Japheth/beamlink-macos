@@ -1,125 +1,108 @@
-import Foundation
 import BeamCore
-import Security
+import Foundation
 
+/// Stores BeamLink state in a user-private POSIX 0600 JSON file inside
+/// ~/Library/Application Support/BeamLink/ (dir 0700).
+///
+/// Ad-hoc signed macOS builds change cdhash on every rebuild, causing the legacy
+/// login Keychain to repeatedly prompt "Always Allow" for every stored item even
+/// after approval. Keeping state in a 0600 user-only file eliminates those prompts
+/// permanently while keeping data unreadable to other local users.
 public final class KeychainStore: @unchecked Sendable {
-    private let service: String
     private let lock = NSLock()
-    private let fallbackDir: URL
+    private let storeDir: URL
+    private let storeFile: URL
+
+    private struct StoreState: Codable {
+        var deviceId: String?
+        var masterSecretBase64: String?
+        var supabaseConfig: SupabaseConfig?
+        var preferences: SyncPreferences?
+    }
 
     public init(service: String = "com.beamlink.macos") {
-        self.service = service
-        self.fallbackDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent("BeamLink", isDirectory: true)
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".beamlink", isDirectory: true)
+        self.storeDir = base
+        self.storeFile = base.appendingPathComponent("store.json")
     }
 
     public func loadOrCreateDeviceId() -> String {
-        if let existing = loadString(account: "device_id"), !existing.isEmpty {
+        var state = readState()
+        if let existing = state.deviceId, !existing.isEmpty {
             return existing
         }
         let created = "mac-\(UUID().uuidString.lowercased())"
-        saveString(created, account: "device_id")
+        state.deviceId = created
+        writeState(state)
         return created
     }
 
     public func loadMasterSecret() -> Data? {
-        loadData(account: "master_secret")
+        guard let b64 = readState().masterSecretBase64,
+              let data = Data(base64Encoded: b64),
+              data.count == 32 else {
+            return nil
+        }
+        return data
     }
 
     public func saveMasterSecret(_ data: Data) {
-        saveData(data, account: "master_secret")
+        var state = readState()
+        state.masterSecretBase64 = data.base64EncodedString()
+        writeState(state)
     }
 
     public func deleteMasterSecret() {
-        deleteData(account: "master_secret")
+        var state = readState()
+        state.masterSecretBase64 = nil
+        writeState(state)
     }
 
     public func loadSupabaseConfig() -> SupabaseConfig? {
-        guard let data = loadData(account: "supabase_config") else { return nil }
-        return try? JSONDecoder().decode(SupabaseConfig.self, from: data)
+        readState().supabaseConfig
     }
 
     public func saveSupabaseConfig(_ config: SupabaseConfig) {
-        if let data = try? JSONEncoder().encode(config) {
-            saveData(data, account: "supabase_config")
-        }
+        var state = readState()
+        state.supabaseConfig = config
+        writeState(state)
     }
 
     public func loadPreferences() -> SyncPreferences {
-        guard let data = loadData(account: "sync_preferences"),
-              let prefs = try? JSONDecoder().decode(SyncPreferences.self, from: data) else {
-            return SyncPreferences()
-        }
-        return prefs
+        readState().preferences ?? SyncPreferences()
     }
 
     public func savePreferences(_ prefs: SyncPreferences) {
-        if let data = try? JSONEncoder().encode(prefs) {
-            saveData(data, account: "sync_preferences")
-        }
+        var state = readState()
+        state.preferences = prefs
+        writeState(state)
     }
 
-    private func loadString(account: String) -> String? {
-        guard let data = loadData(account: account) else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    private func saveString(_ value: String, account: String) {
-        saveData(Data(value.utf8), account: account)
-    }
-
-    private func loadData(account: String) -> Data? {
+    private func readState() -> StoreState {
         lock.lock()
         defer { lock.unlock() }
-
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecSuccess, let data = result as? Data {
-            return data
+        guard let data = try? Data(contentsOf: storeFile),
+              let decoded = try? JSONDecoder().decode(StoreState.self, from: data) else {
+            return StoreState()
         }
-        return nil
+        return decoded
     }
 
-    private func saveData(_ data: Data, account: String) {
+    private func writeState(_ state: StoreState) {
         lock.lock()
         defer { lock.unlock() }
-
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account
-        ]
-        let attributes: [String: Any] = [
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        ]
-        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-        if updateStatus == errSecSuccess {
-            return
-        }
-        var addQuery = query
-        addQuery[kSecValueData as String] = data
-        addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(addQuery as CFDictionary, nil)
-    }
-
-    private func deleteData(account: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account
-        ]
-        SecItemDelete(query as CFDictionary)
+        let fm = FileManager.default
+        try? fm.createDirectory(
+            at: storeDir,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(state) else { return }
+        try? data.write(to: storeFile, options: .atomic)
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: storeFile.path)
     }
 }
-

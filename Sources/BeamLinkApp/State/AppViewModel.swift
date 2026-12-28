@@ -335,8 +335,9 @@ public final class AppViewModel: ObservableObject {
                 peers.append(peer)
             }
         case .pingReceived(let from, let message):
-            notifications.notify(title: "Ping from \(from)", body: message, sound: true)
-            lastFeedback = "Ping from \(from)"
+            notifications.startRinging()
+            notifications.notify(title: "Ringing from \(from)", body: message, sound: true)
+            lastFeedback = "Ringing from \(from)"
         case .pongReceived(let from, let message):
             lastFeedback = "\(from): \(message)"
         case .clipboardTextReceived(let from, let text, let hash, let forceNotify):

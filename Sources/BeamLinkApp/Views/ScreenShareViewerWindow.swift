@@ -6,6 +6,7 @@ import SwiftUI
 
 public struct ScreenShareViewerWindow: View {
     @ObservedObject var viewModel: AppViewModel
+    @State private var toggleOrientationToken = 0
 
     public init(viewModel: AppViewModel) {
         self.viewModel = viewModel
@@ -30,8 +31,7 @@ public struct ScreenShareViewerWindow: View {
                     Button {
                         viewModel.sendRemoteControl(RemoteControlEvent(kind: "nav", key: "back"))
                     } label: {
-                        Text("←")
-                            .font(.system(size: 13, weight: .semibold))
+                        IconsaxIcon("arrow-left-2", size: 15)
                             .frame(width: 22, height: 22)
                     }
                     .buttonStyle(.borderless)
@@ -55,6 +55,15 @@ public struct ScreenShareViewerWindow: View {
                     }
                     .buttonStyle(.borderless)
                     .help("Android Recents")
+
+                    Button {
+                        toggleOrientationToken += 1
+                    } label: {
+                        IconsaxIcon("refresh", size: 13)
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Rotate window (Portrait / Landscape)")
                 }
 
                 Button {
@@ -79,7 +88,10 @@ public struct ScreenShareViewerWindow: View {
             Divider()
 
             if let track = viewModel.remoteVideoTrack {
-                InteractiveRTCVideoView(videoTrack: track) { event in
+                InteractiveRTCVideoView(
+                    videoTrack: track,
+                    toggleOrientationToken: toggleOrientationToken
+                ) { event in
                     viewModel.sendRemoteControl(event)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -100,7 +112,7 @@ public struct ScreenShareViewerWindow: View {
                 .background(Color.black.opacity(0.92))
             }
         }
-        .frame(minWidth: 260, minHeight: 420)
+        .frame(minWidth: 260, minHeight: 320)
     }
 
     private var compactStatus: String {
@@ -193,6 +205,29 @@ private final class ControllableVideoContainer: NSView, RTCVideoViewDelegate {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         updateBackingScale()
+        if currentVideoSize.width > 10, currentVideoSize.height > 10 {
+            let aspect = currentVideoSize.width / currentVideoSize.height
+            lastResizedAspect = aspect
+            DispatchQueue.main.async { [weak self] in
+                self?.resizeWindowToFit(aspect: aspect)
+            }
+        }
+    }
+
+    func toggleWindowOrientation() {
+        guard let window else { return }
+        let toolbarH: CGFloat = 39
+        let content = window.contentRect(forFrameRect: window.frame).size
+        let videoW = max(260, content.width)
+        let videoH = max(260, content.height - toolbarH)
+        let targetAspect: CGFloat
+        if currentVideoSize.width > 10, currentVideoSize.height > 10 {
+            let native = currentVideoSize.width / currentVideoSize.height
+            targetAspect = videoH >= videoW ? max(native, 1.0 / native) : min(native, 1.0 / native)
+        } else {
+            targetAspect = videoH >= videoW ? (16.0 / 9.0) : (9.0 / 16.0)
+        }
+        resizeWindowToFit(aspect: targetAspect)
     }
 
     override func viewDidChangeBackingProperties() {
@@ -234,16 +269,18 @@ private final class ControllableVideoContainer: NSView, RTCVideoViewDelegate {
         let targetW: CGFloat
         let targetH: CGFloat
         if aspect < 1.0 {
-            let targetVideoH = min(screenH * 0.84, 740)
-            targetW = max(260, round(targetVideoH * aspect))
+            let targetVideoH = min(screenH * 0.85, 760)
+            targetW = max(280, round(targetVideoH * aspect))
             targetH = targetVideoH + toolbarH
         } else {
-            let w = min(screenW * 0.72, 960)
-            let vh = max(260, round(w / aspect))
+            let w = min(screenW * 0.72, 920)
+            let vh = max(280, round(w / aspect))
             targetW = w
-            targetH = min(screenH * 0.84, vh + toolbarH)
+            targetH = min(screenH * 0.82, vh + toolbarH)
         }
+        // Keep the window centered vertically and horizontally on the visible display
         window.setContentSize(NSSize(width: targetW, height: targetH))
+        window.center()
     }
 
     private func videoRect(in bounds: CGRect) -> CGRect {
@@ -354,6 +391,7 @@ private final class ControllableVideoContainer: NSView, RTCVideoViewDelegate {
 
 private struct InteractiveRTCVideoView: NSViewRepresentable {
     let videoTrack: RTCVideoTrack
+    let toggleOrientationToken: Int
     let onControl: (RemoteControlEvent) -> Void
 
     func makeNSView(context: Context) -> ControllableVideoContainer {
@@ -361,6 +399,7 @@ private struct InteractiveRTCVideoView: NSViewRepresentable {
         container.onControl = onControl
         videoTrack.add(container.videoView)
         context.coordinator.currentTrack = videoTrack
+        context.coordinator.lastOrientationToken = toggleOrientationToken
         return container
     }
 
@@ -370,6 +409,10 @@ private struct InteractiveRTCVideoView: NSViewRepresentable {
             context.coordinator.currentTrack?.remove(nsView.videoView)
             videoTrack.add(nsView.videoView)
             context.coordinator.currentTrack = videoTrack
+        }
+        if context.coordinator.lastOrientationToken != toggleOrientationToken {
+            context.coordinator.lastOrientationToken = toggleOrientationToken
+            nsView.toggleWindowOrientation()
         }
     }
 
@@ -384,5 +427,6 @@ private struct InteractiveRTCVideoView: NSViewRepresentable {
 
     final class Coordinator {
         var currentTrack: RTCVideoTrack?
+        var lastOrientationToken: Int = 0
     }
 }

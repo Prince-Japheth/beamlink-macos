@@ -10,6 +10,7 @@ final class BeamLinkAppDelegate: NSObject, NSApplicationDelegate {
     private var statusBarController: StatusBarController?
     private var servicesProvider: FinderServicesProvider?
     private let seasonIconManager = SeasonIconManager()
+    private var controlObserver: NSObjectProtocol?
 
     func bind(viewModel: AppViewModel) {
         seasonIconManager.start()
@@ -23,6 +24,38 @@ final class BeamLinkAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         bind(viewModel: viewModel)
         statusBarController = StatusBarController(viewModel: viewModel)
+        controlObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.beamlink.macos.control"),
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let action = note.userInfo?["action"] as? String ?? ""
+            Task { @MainActor [weak self] in
+                self?.handleControlAction(action)
+            }
+        }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.scheme?.lowercased() == "beamlink" {
+            let action = url.host?.lowercased() ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
+            handleControlAction(action)
+        }
+    }
+
+    private func handleControlAction(_ action: String) {
+        switch action {
+        case "send-clipboard":
+            viewModel.sendClipboardNow()
+        case "get-phone-clip":
+            viewModel.requestPhoneClipboard()
+        case "ping":
+            viewModel.sendPing()
+        case "open", "":
+            statusBarController?.openPanel()
+        default:
+            statusBarController?.openPanel()
+        }
     }
 }
 

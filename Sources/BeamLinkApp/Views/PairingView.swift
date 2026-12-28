@@ -34,8 +34,11 @@ public struct PairingView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Label("Fingerprint: \(viewModel.fingerprint)", systemImage: "lock.shield")
-                            .font(.headline.monospaced())
+                        HStack(spacing: 6) {
+                            IconsaxIcon("shield-tick", size: 16)
+                            Text("Fingerprint: \(viewModel.fingerprint)")
+                                .font(.headline.monospaced())
+                        }
 
                         Text("Pairing Code")
                             .font(.caption.weight(.semibold))

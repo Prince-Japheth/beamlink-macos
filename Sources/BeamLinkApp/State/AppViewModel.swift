@@ -440,7 +440,17 @@ public final class AppViewModel: ObservableObject {
         }
         let hasControlPermission = MacInputInjector.ensureAccessibilityPermission(prompt: false)
         if !hasControlPermission {
-            lastFeedback = "Screen share starting (grant Accessibility once to enable remote control)."
+            Self.logger.warning("Accessibility permission not granted for com.beamlink.macos; prompting and opening System Settings.")
+            _ = MacInputInjector.ensureAccessibilityPermission(prompt: true)
+            if let axURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                NSWorkspace.shared.open(axURL)
+            }
+            notifications.notify(
+                title: "Accessibility Needed for Remote Control",
+                body: "Enable BeamLink in System Settings → Privacy & Security → Accessibility to control your Mac from Android.",
+                sound: true
+            )
+            lastFeedback = "Screen share starting (enable BeamLink in Accessibility for remote control)."
         }
         let ice = currentIceConfig()
         Task {

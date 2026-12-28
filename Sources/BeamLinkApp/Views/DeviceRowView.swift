@@ -18,6 +18,7 @@ public struct DeviceRowView: View {
             IconsaxIcon(device.platform == "android" ? "mobile" : "monitor", size: 20)
                 .foregroundStyle(Color.accentColor)
                 .frame(width: 24)
+                .help(device.platform == "android" ? "Android device" : "Desktop device")
             VStack(alignment: .leading, spacing: 1) {
                 Text(device.name)
                     .font(.subheadline.weight(.medium))

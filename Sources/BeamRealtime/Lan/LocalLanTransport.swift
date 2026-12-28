@@ -215,7 +215,7 @@ public final class LocalLanTransport: @unchecked Sendable {
 
     private func startBeaconTimerLocked() {
         let timer = DispatchSource.makeTimerSource(queue: ioQueue)
-        timer.schedule(deadline: .now() + 0.2, repeating: .milliseconds(2500))
+        timer.schedule(deadline: .now() + 0.15, repeating: .milliseconds(1500))
         timer.setEventHandler { [weak self] in
             self?.sendBeacon()
         }
@@ -275,6 +275,8 @@ public final class LocalLanTransport: @unchecked Sendable {
             }
             let shouldDial: Bool = stateQueue.sync {
                 guard running, beacon.t == channelTopic else { return false }
+                // Deterministic tie-breaker so only one side dials (prevents simultaneous connect/clobber race).
+                guard deviceId < beacon.sid else { return false }
                 if activeClientSocket >= 0 || isDialing { return false }
                 isDialing = true
                 return true

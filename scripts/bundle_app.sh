@@ -199,6 +199,17 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
   <string>NSApplication</string>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.beamlink.macos</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>beamlink</string>
+      </array>
+    </dict>
+  </array>
   <key>NSScreenCaptureUsageDescription</key>
   <string>BeamLink uses Screen Recording to share your Mac screen and system audio with your paired Android device.</string>
   <key>NSMicrophoneUsageDescription</key>
@@ -259,11 +270,94 @@ plutil -replace DTPlatformName -string "macosx" "$CONTENTS_DIR/Info.plist"
 plutil -replace DTPlatformVersion -string "$SDK_VER" "$CONTENTS_DIR/Info.plist"
 plutil -replace DTSDKName -string "macosx${SDK_VER}" "$CONTENTS_DIR/Info.plist"
 
+# Build & embed macOS Control Center WidgetKit extension (macOS 26+)
+CONTROLS_SRC="$ROOT/Sources/BeamLinkControls/BeamLinkControls.swift"
+if [ -f "$CONTROLS_SRC" ] && [ -d "$(xcrun --sdk macosx --show-sdk-path 2>/dev/null || true)" ]; then
+  echo "Building BeamLinkControls.appex (Control Center extension)..."
+  APPEX_DIR="$CONTENTS_DIR/PlugIns/BeamLinkControls.appex"
+  APPEX_MACOS="$APPEX_DIR/Contents/MacOS"
+  mkdir -p "$APPEX_MACOS"
+
+  SDK_PATH="$(xcrun --sdk macosx --show-sdk-path)"
+  ARCH="$(uname -m)"
+  if [ "$ARCH" = "x86_64" ]; then
+    EXT_TARGET="x86_64-apple-macosx26.0"
+  else
+    EXT_TARGET="arm64-apple-macosx26.0"
+  fi
+
+  if xcrun swiftc \
+      -O \
+      -parse-as-library \
+      -application-extension \
+      -sdk "$SDK_PATH" \
+      -target "$EXT_TARGET" \
+      -module-name BeamLinkControls \
+      -Xlinker -e -Xlinker _NSExtensionMain \
+      -framework AppIntents \
+      -framework AppKit \
+      -framework Foundation \
+      -framework SwiftUI \
+      -framework WidgetKit \
+      "$CONTROLS_SRC" \
+      -o "$APPEX_MACOS/BeamLinkControls"; then
+    cat > "$APPEX_DIR/Contents/Info.plist" << EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleDisplayName</key>
+  <string>BeamLink</string>
+  <key>CFBundleExecutable</key>
+  <string>BeamLinkControls</string>
+  <key>CFBundleIdentifier</key>
+  <string>com.beamlink.macos.controls</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>BeamLinkControls</string>
+  <key>CFBundlePackageType</key>
+  <string>XPC!</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.0.0</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>26.0</string>
+  <key>DTPlatformName</key>
+  <string>macosx</string>
+  <key>DTPlatformVersion</key>
+  <string>${SDK_VER}</string>
+  <key>DTSDKName</key>
+  <string>macosx${SDK_VER}</string>
+  <key>NSExtension</key>
+  <dict>
+    <key>NSExtensionPointIdentifier</key>
+    <string>com.apple.widgetkit-extension</string>
+  </dict>
+</dict>
+</plist>
+EOF
+  else
+    echo "Warning: BeamLinkControls.appex compile failed; continuing without Control Center extension."
+    rm -rf "$APPEX_DIR"
+  fi
+fi
+
 SIGN_ID="$(security find-identity -p codesigning 2>/dev/null | grep 'BeamLink Local Dev' | head -n 1 | awk '{print $2}')"
 if [ -n "$SIGN_ID" ]; then
+  if [ -d "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex" ]; then
+    echo "Signing BeamLinkControls.appex with BeamLink Local Dev (${SIGN_ID})..."
+    codesign --force --sign "$SIGN_ID" "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex"
+  fi
   echo "Signing ${APP_DIR} with BeamLink Local Dev (${SIGN_ID})..."
   codesign --force --deep --sign "$SIGN_ID" "$APP_DIR"
 else
+  if [ -d "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex" ]; then
+    codesign --force --sign - "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex"
+  fi
   echo "Ad-hoc signing ${APP_DIR}..."
   codesign --force --deep --sign - "$APP_DIR"
 fi

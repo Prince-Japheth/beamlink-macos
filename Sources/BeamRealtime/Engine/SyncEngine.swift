@@ -7,6 +7,7 @@ public enum SyncEvent: Sendable {
     case pingReceived(from: String, message: String)
     case pongReceived(from: String, message: String)
     case clipboardTextReceived(from: String, text: String, hash: String, forceNotify: Bool)
+    case clipboardRequested(from: String)
     case transferStarted(TransferRecord)
     case transferProgress(id: String, bytes: Int64, total: Int64)
     case transferCompleted(CompletedIncomingTransfer, from: String)
@@ -161,6 +162,10 @@ public actor SyncEngine {
 
     public func sendRemoteControl(_ event: RemoteControlEvent) async {
         try? await sendControl(.remoteControl(RemoteControlPayload(event: event)))
+    }
+
+    public func sendClipboardRequest() async {
+        try? await sendControl(.clipRequest(ClipRequestPayload()))
     }
 
     public func sendClipboardText(_ text: String, forceNotify: Bool = false) async {
@@ -452,6 +457,8 @@ public actor SyncEngine {
                 hash: clip.hash,
                 forceNotify: clip.forceNotify
             ))
+        case .clipRequest:
+            continuation.yield(.clipboardRequested(from: senderName))
         case .transferInit(let initPayload):
             do {
                 _ = try await receiver.beginTransfer(initPayload, maxBytes: preferences.maxTransferBytes)

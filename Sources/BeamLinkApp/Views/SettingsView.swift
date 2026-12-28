@@ -79,6 +79,21 @@ public struct SettingsView: View {
                 )
             }
 
+            Section("Screen Share TURN Relay (Optional)") {
+                TextField("TURN URL (turn:host:3478)", text: Binding(
+                    get: { viewModel.preferences.turnUrl },
+                    set: { viewModel.preferences.turnUrl = $0; viewModel.savePreferences() }
+                ))
+                TextField("TURN Username", text: Binding(
+                    get: { viewModel.preferences.turnUsername },
+                    set: { viewModel.preferences.turnUsername = $0; viewModel.savePreferences() }
+                ))
+                SecureField("TURN Password", text: Binding(
+                    get: { viewModel.preferences.turnPassword },
+                    set: { viewModel.preferences.turnPassword = $0; viewModel.savePreferences() }
+                ))
+            }
+
             Section("Storage & Startup") {
                 LabeledContent("Downloads folder") {
                     Text(viewModel.preferences.downloadsFolderPath)

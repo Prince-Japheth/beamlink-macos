@@ -23,6 +23,7 @@ public enum SyncEvent: Sendable {
 
 public actor SyncEngine {
     private let client = SupabaseRealtimeClient()
+    private let localLan: LocalLanTransport
     private let replayGuard = ReplayGuard()
     private let sender = ChunkStreamSender()
     private let receiver = ChunkStreamReceiver()
@@ -33,9 +34,13 @@ public actor SyncEngine {
     private var preferences = SyncPreferences()
     private var peers: [String: PairedDevice] = [:]
     private var eventLoopTask: Task<Void, Never>?
+    private var lanEventLoopTask: Task<Void, Never>?
     private var watchdogTask: Task<Void, Never>?
     private var sendWaiters: [CheckedContinuation<Void, Never>] = []
     private var isSendingFile = false
+    private var isCloudJoined = false
+    private var isLanConnected = false
+    private var lastCloudState: ConnectionState = .unconfigured
 
     private nonisolated let continuation: AsyncStream<SyncEvent>.Continuation
     public nonisolated let events: AsyncStream<SyncEvent>
@@ -43,6 +48,7 @@ public actor SyncEngine {
     public init(deviceId: String, deviceName: String) {
         self.deviceId = deviceId
         self.deviceName = deviceName
+        self.localLan = LocalLanTransport(deviceId: deviceId)
         let (stream, cont) = AsyncStream.makeStream(of: SyncEvent.self)
         self.events = stream
         self.continuation = cont
@@ -69,13 +75,23 @@ public actor SyncEngine {
         self.derivedKeys = keys
         await replayGuard.reset()
         peers.removeAll()
-        continuation.yield(.connectionState(.connecting, detail: nil))
+        isCloudJoined = false
+        lastCloudState = .connecting
+        emitEffectiveConnectionState(detail: nil)
 
         if eventLoopTask == nil {
             eventLoopTask = Task { [weak self] in
                 guard let self else { return }
                 for await rtEvent in self.client.events {
                     await self.handleRealtimeEvent(rtEvent)
+                }
+            }
+        }
+        if lanEventLoopTask == nil {
+            lanEventLoopTask = Task { [weak self] in
+                guard let self else { return }
+                for await lanEvent in self.localLan.events {
+                    await self.handleLanEvent(lanEvent)
                 }
             }
         }
@@ -89,6 +105,7 @@ public actor SyncEngine {
             }
         }
 
+        localLan.start(channelTopic: keys.channelTopic)
         let pKey = keys.presenceKey(for: deviceId)
         await client.start(config: config, channelTopic: keys.channelTopic, presenceKey: pKey)
     }
@@ -96,6 +113,10 @@ public actor SyncEngine {
     public func stop() async {
         watchdogTask?.cancel()
         watchdogTask = nil
+        localLan.stop()
+        isLanConnected = false
+        isCloudJoined = false
+        lastCloudState = .unpaired
         await client.stop()
         derivedKeys = nil
         peers.removeAll()
@@ -215,7 +236,7 @@ public actor SyncEngine {
                 },
                 sendChunk: { [weak self] chunk in
                     guard let self else { return }
-                    try await self.client.sendEncodableBroadcast(event: ProtocolConstants.eventChunk, value: chunk)
+                    try await self.sendChunkFrame(chunk)
                 },
                 onProgress: { [weak self] id, bytes, total in
                     self?.continuation.yield(.transferProgress(id: id, bytes: bytes, total: total))
@@ -265,22 +286,93 @@ public actor SyncEngine {
         }
         let plaintext = try message.encode()
         let envelope = try EnvelopeCipher.sealEnvelope(plaintext: plaintext, keys: keys, senderId: deviceId)
+        let data = try JSONEncoder().encode(envelope)
+        if isCloudJoined {
+            do {
+                try await client.sendEncodableBroadcast(event: ProtocolConstants.eventMessage, value: envelope)
+                return
+            } catch {
+                if localLan.send(event: ProtocolConstants.eventMessage, payloadJSON: data) {
+                    return
+                }
+                throw error
+            }
+        }
+        if localLan.send(event: ProtocolConstants.eventMessage, payloadJSON: data) {
+            return
+        }
         try await client.sendEncodableBroadcast(event: ProtocolConstants.eventMessage, value: envelope)
+    }
+
+    private func sendChunkFrame(_ chunk: EncryptedChunkFrame) async throws {
+        let data = try JSONEncoder().encode(chunk)
+        if isCloudJoined {
+            do {
+                try await client.sendEncodableBroadcast(event: ProtocolConstants.eventChunk, value: chunk)
+                return
+            } catch {
+                if localLan.send(event: ProtocolConstants.eventChunk, payloadJSON: data) {
+                    return
+                }
+                throw error
+            }
+        }
+        if localLan.send(event: ProtocolConstants.eventChunk, payloadJSON: data) {
+            return
+        }
+        try await client.sendEncodableBroadcast(event: ProtocolConstants.eventChunk, value: chunk)
+    }
+
+    private func emitEffectiveConnectionState(detail: String?) {
+        if isCloudJoined {
+            continuation.yield(.connectionState(.connected, detail: detail))
+        } else if isLanConnected {
+            continuation.yield(.connectionState(.local, detail: "Using direct local Wi-Fi/LAN"))
+        } else {
+            continuation.yield(.connectionState(lastCloudState, detail: detail))
+        }
+    }
+
+    private func handleLanEvent(_ event: LocalLanEvent) async {
+        switch event {
+        case .peerConnected:
+            isLanConnected = true
+            emitEffectiveConnectionState(detail: nil)
+            try? await sendControl(.hello(HelloPayload(
+                deviceName: deviceName,
+                platform: "macos",
+                replyExpected: true
+            )))
+        case .peerDisconnected:
+            isLanConnected = localLan.isConnected
+            emitEffectiveConnectionState(detail: nil)
+        case .frame(let eventName, let payloadJSON):
+            if eventName == ProtocolConstants.eventMessage {
+                await handleEnvelopeData(payloadJSON)
+            } else if eventName == ProtocolConstants.eventChunk {
+                await handleChunkData(payloadJSON)
+            }
+        }
     }
 
     private func handleRealtimeEvent(_ event: RealtimeEvent) async {
         switch event {
         case .connected:
-            continuation.yield(.connectionState(.connecting, detail: nil))
+            lastCloudState = .connecting
+            emitEffectiveConnectionState(detail: nil)
         case .joined:
-            continuation.yield(.connectionState(.connected, detail: nil))
+            isCloudJoined = true
+            lastCloudState = .connected
+            emitEffectiveConnectionState(detail: nil)
             try? await sendControl(.hello(HelloPayload(
                 deviceName: deviceName,
                 platform: "macos",
                 replyExpected: true
             )))
         case .disconnected(let reason):
-            continuation.yield(.connectionState(.reconnecting, detail: reason))
+            isCloudJoined = false
+            lastCloudState = .reconnecting
+            emitEffectiveConnectionState(detail: reason)
         case .error(let msg):
             continuation.yield(.statusError(msg))
         case .presenceChanged(let onlineKeys):

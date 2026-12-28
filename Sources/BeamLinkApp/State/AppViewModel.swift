@@ -40,6 +40,7 @@ public final class AppViewModel: ObservableObject {
     private var masterSecret: Data?
     private var supabaseConfig: SupabaseConfig?
     private var eventTask: Task<Void, Never>?
+    private var lastNotifiedProgress: [String: (time: Date, pct: Int)] = [:]
 
     private static let maxHistoryCount = 15
 
@@ -361,15 +362,37 @@ public final class AppViewModel: ObservableObject {
         case .transferStarted(let record):
             activeTransfers.removeAll { $0.id == record.id }
             activeTransfers.insert(record, at: 0)
+            let verb = record.direction == .outgoing ? "Sending" : "Receiving"
+            notifications.showTransferProgress(
+                id: record.id,
+                title: "\(verb) \(record.fileName)",
+                body: formatBytes(0) + " / " + formatBytes(record.totalBytes),
+                progress: 0
+            )
+            lastNotifiedProgress[record.id] = (Date(), 0)
         case .transferProgress(let id, let bytes, let total):
             if let idx = activeTransfers.firstIndex(where: { $0.id == id }) {
                 activeTransfers[idx].transferredBytes = bytes
-                if total > 0 && activeTransfers[idx].totalBytes != total {
-                    // keep metadata total
+                let item = activeTransfers[idx]
+                let denom = total > 0 ? total : item.totalBytes
+                let fraction = denom > 0 ? min(1.0, max(0.0, Double(bytes) / Double(denom))) : 0
+                let pct = Int((fraction * 100.0).rounded())
+                let prev = lastNotifiedProgress[id]
+                let now = Date()
+                if prev == nil || now.timeIntervalSince(prev!.time) >= 0.5 || abs(pct - prev!.pct) >= 5 || bytes >= denom {
+                    let verb = item.direction == .outgoing ? "Sending" : "Receiving"
+                    notifications.showTransferProgress(
+                        id: id,
+                        title: "\(verb) \(item.fileName)",
+                        body: "\(formatBytes(bytes)) / \(formatBytes(denom))",
+                        progress: fraction
+                    )
+                    lastNotifiedProgress[id] = (now, pct)
                 }
             }
         case .transferCompleted(let completed, let from):
             activeTransfers.removeAll { $0.id == completed.transferId }
+            lastNotifiedProgress.removeValue(forKey: completed.transferId)
             var preview: String?
             if completed.kind == .clipboardTextLarge,
                let text = try? String(contentsOf: completed.fileURL, encoding: .utf8) {
@@ -396,21 +419,45 @@ public final class AppViewModel: ObservableObject {
             )
             appendHistory(record)
             lastFeedback = "Received \(completed.fileName) from \(from)."
-            notifications.notify(title: "Received from \(from)", body: completed.fileName, sound: false)
+            notifications.finishTransferNotification(
+                id: completed.transferId,
+                title: "Received from \(from)",
+                body: "\(completed.fileName) (\(formatBytes(completed.totalBytes)))",
+                sound: false
+            )
         case .outgoingCompleted(let id):
+            lastNotifiedProgress.removeValue(forKey: id)
             if let idx = activeTransfers.firstIndex(where: { $0.id == id }) {
                 var finished = activeTransfers.remove(at: idx)
                 finished.transferredBytes = finished.totalBytes
                 finished.status = .completed
                 appendHistory(finished)
                 lastFeedback = "Sent \(finished.fileName)."
+                notifications.finishTransferNotification(
+                    id: id,
+                    title: "Sent to Android",
+                    body: "\(finished.fileName) (\(formatBytes(finished.totalBytes)))",
+                    sound: false
+                )
             }
         case .transferFailed(let id, let reason):
+            lastNotifiedProgress.removeValue(forKey: id)
+            let failedName = activeTransfers.first(where: { $0.id == id })?.fileName ?? "Transfer"
             activeTransfers.removeAll { $0.id == id }
             lastFeedback = "Transfer failed: \(reason)"
+            notifications.finishTransferNotification(
+                id: id,
+                title: "Transfer failed: \(failedName)",
+                body: reason,
+                sound: false
+            )
         case .statusError(let msg):
             statusDetail = msg
         }
+    }
+
+    private func formatBytes(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: max(0, bytes), countStyle: .file)
     }
 
     private func appendHistory(_ record: TransferRecord) {

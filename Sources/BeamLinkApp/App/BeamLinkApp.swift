@@ -49,12 +49,17 @@ struct BeamLinkApp: App {
 
         Window("BeamLink", id: "settings") {
             SettingsWindowView(viewModel: viewModel)
-                .frame(width: 560, height: 410)
+                .frame(width: 560, height: 460)
                 .onAppear {
                     appDelegate.bind(viewModel: viewModel)
                 }
         }
         .windowResizability(.contentSize)
+
+        Window("BeamLink Screen Share", id: "screen-share") {
+            ScreenShareViewerWindow(viewModel: viewModel)
+        }
+        .defaultSize(width: 460, height: 760)
     }
 }
 

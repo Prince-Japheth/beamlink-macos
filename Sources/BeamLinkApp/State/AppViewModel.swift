@@ -1,5 +1,7 @@
 import AppKit
+import CoreGraphics
 import Foundation
+import os
 import BeamCore
 import BeamPlatform
 import BeamRealtime
@@ -8,6 +10,7 @@ import UniformTypeIdentifiers
 
 @MainActor
 public final class AppViewModel: ObservableObject {
+    private static let logger = Logger(subsystem: "com.beamlink.macos", category: "AppViewModel")
     @Published public var connectionState: ConnectionState = .unconfigured
     @Published public var statusDetail: String?
     @Published public var peers: [PairedDevice] = []
@@ -417,6 +420,24 @@ public final class AppViewModel: ObservableObject {
             lastFeedback = "Connect your Android device first to share screen."
             return
         }
+        guard CGPreflightScreenCaptureAccess() else {
+            Self.logger.warning("Screen Recording permission not granted for com.beamlink.macos; prompting and opening System Settings.")
+            _ = CGRequestScreenCaptureAccess()
+            if let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                NSWorkspace.shared.open(settingsURL)
+            }
+            notifications.notify(
+                title: "Screen Recording Needed",
+                body: "Enable BeamLink in System Settings → Screen & System Audio Recording, then retry.",
+                sound: true
+            )
+            let msg = "Enable Screen Recording for BeamLink on your Mac (System Settings opened), then tap View Mac Screen again."
+            lastFeedback = msg
+            Task {
+                await engine.sendScreenShareStop(ScreenShareStopPayload(sessionId: "init-failed", reason: msg))
+            }
+            return
+        }
         let hasControlPermission = MacInputInjector.ensureAccessibilityPermission(prompt: false)
         if !hasControlPermission {
             lastFeedback = "Screen share starting (grant Accessibility once to enable remote control)."
@@ -427,7 +448,7 @@ public final class AppViewModel: ObservableObject {
                 try await screenShare.startSharing(iceConfig: ice, captureAudio: withAudio)
                 lastFeedback = "Starting screen share..."
             } catch {
-                NSLog("BeamLink ScreenShare error: %@", error.localizedDescription)
+                Self.logger.error("ScreenShare start failed: \(error.localizedDescription, privacy: .public)")
                 let msg = "Mac Screen Recording failed: \(error.localizedDescription)"
                 lastFeedback = msg
                 await engine.sendScreenShareStop(ScreenShareStopPayload(sessionId: "init-failed", reason: msg))

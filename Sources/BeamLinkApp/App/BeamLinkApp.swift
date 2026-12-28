@@ -60,7 +60,18 @@ final class BeamLinkAppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls where url.scheme?.lowercased() == "beamlink" {
             let action = url.host?.lowercased() ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
-            handleControlAction(action)
+            if action == "share", let components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                let items = components.queryItems ?? []
+                let filePaths = items.filter { $0.name == "file" }.compactMap(\.value).filter { !$0.isEmpty }
+                let text = items.first(where: { $0.name == "text" })?.value ?? ""
+                if !filePaths.isEmpty {
+                    viewModel.sendFiles(filePaths.map { URL(fileURLWithPath: $0) })
+                } else if !text.isEmpty {
+                    viewModel.sendText(text)
+                }
+            } else {
+                handleControlAction(action)
+            }
         }
     }
 

@@ -1,4 +1,4 @@
-import KDECore
+import BeamCore
 import XCTest
 
 final class PathSanitizerTests: XCTestCase {

@@ -228,6 +228,49 @@ public struct ScreenShareStopPayload: Codable, Sendable, Equatable {
     }
 }
 
+public struct ScreenShareRequestPayload: Codable, Sendable, Equatable {
+    public var type: String = "screen_share_request"
+    public let withAudio: Bool
+
+    public init(withAudio: Bool = true) {
+        self.withAudio = withAudio
+    }
+}
+
+public struct RemoteControlEvent: Codable, Sendable, Equatable {
+    public let kind: String // "tap", "right_click", "down", "move", "up", "scroll", "swipe", "text", "key"
+    public let x: Double
+    public let y: Double
+    public let x2: Double
+    public let y2: Double
+    public let dx: Double
+    public let dy: Double
+    public let text: String?
+    public let key: String?
+
+    public init(
+        kind: String,
+        x: Double = 0,
+        y: Double = 0,
+        x2: Double = 0,
+        y2: Double = 0,
+        dx: Double = 0,
+        dy: Double = 0,
+        text: String? = nil,
+        key: String? = nil
+    ) {
+        self.kind = kind
+        self.x = x
+        self.y = y
+        self.x2 = x2
+        self.y2 = y2
+        self.dx = dx
+        self.dy = dy
+        self.text = text
+        self.key = key
+    }
+}
+
 public enum ControlMessage: Sendable, Equatable {
     case hello(HelloPayload)
     case ping(PingPayload)
@@ -241,6 +284,7 @@ public enum ControlMessage: Sendable, Equatable {
     case rtcAnswer(RtcAnswerPayload)
     case rtcIce(RtcIcePayload)
     case screenShareStop(ScreenShareStopPayload)
+    case screenShareRequest(ScreenShareRequestPayload)
 
     private struct TypeHeader: Decodable {
         let type: String
@@ -260,6 +304,7 @@ public enum ControlMessage: Sendable, Equatable {
         case .rtcAnswer(let p): return try encoder.encode(p)
         case .rtcIce(let p): return try encoder.encode(p)
         case .screenShareStop(let p): return try encoder.encode(p)
+        case .screenShareRequest(let p): return try encoder.encode(p)
         }
     }
 
@@ -278,6 +323,7 @@ public enum ControlMessage: Sendable, Equatable {
         case "rtc_answer": return .rtcAnswer(try decoder.decode(RtcAnswerPayload.self, from: data))
         case "rtc_ice": return .rtcIce(try decoder.decode(RtcIcePayload.self, from: data))
         case "screen_share_stop": return .screenShareStop(try decoder.decode(ScreenShareStopPayload.self, from: data))
+        case "screen_share_request": return .screenShareRequest(try decoder.decode(ScreenShareRequestPayload.self, from: data))
         default:
             throw DecodingError.dataCorrupted(
                 .init(codingPath: [], debugDescription: "Unknown control message type: \(header.type)")

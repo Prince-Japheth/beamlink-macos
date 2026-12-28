@@ -1,6 +1,12 @@
 import Foundation
 import BeamCore
 
+public enum TransferRoute: Sendable, Equatable {
+    case auto
+    case localOnly
+    case cloudOnly
+}
+
 public enum SyncEvent: Sendable {
     case connectionState(ConnectionState, detail: String?)
     case peerUpdated(PairedDevice)
@@ -203,13 +209,18 @@ public actor SyncEngine {
         }
     }
 
+    public var isLanAvailable: Bool {
+        localLan.isConnected
+    }
+
     public func sendFile(
         fileURL: URL,
         kind: TransferKind,
         fileName: String? = nil,
         mimeType: String,
         putInClipboard: Bool,
-        deleteWhenFinished: Bool = false
+        deleteWhenFinished: Bool = false,
+        route: TransferRoute = .auto
     ) async throws {
         guard let keys = derivedKeys else {
             throw NSError(domain: "SyncEngine", code: -1, userInfo: [NSLocalizedDescriptionKey: "Not paired."])
@@ -224,14 +235,34 @@ public actor SyncEngine {
             maxBytes: preferences.maxTransferBytes
         )
 
-        let requireLocal = spec.totalBytes >= ProtocolConstants.localOnlyThresholdBytes
-        if requireLocal && !localLan.isConnected {
+        let overOnlineLimit = spec.totalBytes >= ProtocolConstants.localOnlyThresholdBytes
+        let effectiveRoute: TransferRoute
+        if overOnlineLimit {
+            if route == .cloudOnly {
+                if deleteWhenFinished { try? FileManager.default.removeItem(at: fileURL) }
+                let msg = "Files 20 MB or larger must be sent Offline (Local LAN)."
+                continuation.yield(.transferFailed(id: spec.transferId, reason: msg))
+                throw NSError(domain: "SyncEngine", code: -2, userInfo: [NSLocalizedDescriptionKey: msg])
+            }
+            effectiveRoute = .localOnly
+        } else {
+            effectiveRoute = route
+        }
+        if effectiveRoute == .localOnly && !localLan.isConnected {
             if deleteWhenFinished {
                 try? FileManager.default.removeItem(at: fileURL)
             }
-            let msg = "Files 20 MB or larger must be sent over local Wi-Fi/hotspot (not online)."
+            let msg = "Offline (Local LAN) is not connected. Connect both devices to the same Wi-Fi or hotspot."
             continuation.yield(.transferFailed(id: spec.transferId, reason: msg))
             throw NSError(domain: "SyncEngine", code: -2, userInfo: [NSLocalizedDescriptionKey: msg])
+        }
+        if effectiveRoute == .cloudOnly && !isCloudJoined {
+            if deleteWhenFinished {
+                try? FileManager.default.removeItem(at: fileURL)
+            }
+            let msg = "Online relay is not connected. Try sending Offline (Local LAN)."
+            continuation.yield(.transferFailed(id: spec.transferId, reason: msg))
+            throw NSError(domain: "SyncEngine", code: -3, userInfo: [NSLocalizedDescriptionKey: msg])
         }
 
         continuation.yield(.transferStarted(TransferRecord(
@@ -252,11 +283,11 @@ public actor SyncEngine {
                 senderId: deviceId,
                 sendMessage: { [weak self] msg in
                     guard let self else { return }
-                    try await self.sendControl(msg, localOnly: requireLocal)
+                    try await self.sendControl(msg, route: effectiveRoute)
                 },
                 sendChunk: { [weak self] chunk in
                     guard let self else { return }
-                    try await self.sendChunkFrame(chunk, localOnly: requireLocal)
+                    try await self.sendChunkFrame(chunk, route: effectiveRoute)
                 },
                 onProgress: { [weak self] id, bytes, total in
                     self?.continuation.yield(.transferProgress(id: id, bytes: bytes, total: total))
@@ -300,38 +331,42 @@ public actor SyncEngine {
         }
     }
 
-    private func sendControl(_ message: ControlMessage, localOnly: Bool = false) async throws {
+    private func sendControl(_ message: ControlMessage, route: TransferRoute = .auto) async throws {
         guard let keys = derivedKeys else {
             throw NSError(domain: "SyncEngine", code: -1, userInfo: [NSLocalizedDescriptionKey: "Not paired."])
         }
         let plaintext = try message.encode()
         let envelope = try EnvelopeCipher.sealEnvelope(plaintext: plaintext, keys: keys, senderId: deviceId)
         let data = try JSONEncoder().encode(envelope)
-        // Prefer direct E2EE local LAN whenever available (sub-2ms, immune to half-open cloud sockets).
-        if localLan.send(event: ProtocolConstants.eventMessage, payloadJSON: data) {
-            return
-        }
-        if localOnly {
-            throw NSError(
-                domain: "SyncEngine",
-                code: -2,
-                userInfo: [NSLocalizedDescriptionKey: "Local connection lost while sending 20 MB+ file."]
-            )
+        if route != .cloudOnly {
+            // Prefer direct E2EE local LAN whenever available (sub-2ms, immune to half-open cloud sockets).
+            if localLan.send(event: ProtocolConstants.eventMessage, payloadJSON: data) {
+                return
+            }
+            if route == .localOnly {
+                throw NSError(
+                    domain: "SyncEngine",
+                    code: -2,
+                    userInfo: [NSLocalizedDescriptionKey: "Local LAN connection lost while sending offline."]
+                )
+            }
         }
         try await client.sendEncodableBroadcast(event: ProtocolConstants.eventMessage, value: envelope)
     }
 
-    private func sendChunkFrame(_ chunk: EncryptedChunkFrame, localOnly: Bool = false) async throws {
+    private func sendChunkFrame(_ chunk: EncryptedChunkFrame, route: TransferRoute = .auto) async throws {
         let data = try JSONEncoder().encode(chunk)
-        if localLan.send(event: ProtocolConstants.eventChunk, payloadJSON: data) {
-            return
-        }
-        if localOnly {
-            throw NSError(
-                domain: "SyncEngine",
-                code: -2,
-                userInfo: [NSLocalizedDescriptionKey: "Local connection lost while sending 20 MB+ file."]
-            )
+        if route != .cloudOnly {
+            if localLan.send(event: ProtocolConstants.eventChunk, payloadJSON: data) {
+                return
+            }
+            if route == .localOnly {
+                throw NSError(
+                    domain: "SyncEngine",
+                    code: -2,
+                    userInfo: [NSLocalizedDescriptionKey: "Local LAN connection lost while sending offline."]
+                )
+            }
         }
         try await client.sendEncodableBroadcast(event: ProtocolConstants.eventChunk, value: chunk)
     }

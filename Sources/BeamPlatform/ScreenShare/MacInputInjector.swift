@@ -88,6 +88,54 @@ public enum MacInputInjector {
         max(0.0, min(1.0, v))
     }
 
+    /// Returns true if the currently focused UI element on macOS accepts text input
+    /// (native text fields/areas or editable web inputs via AX settable value).
+    public static func isFocusedElementTextInput() -> Bool {
+        guard ensureAccessibilityPermission(prompt: false) else { return false }
+        let systemWide = AXUIElementCreateSystemWide()
+        var focusedRef: CFTypeRef?
+        let status = AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedRef)
+        guard status == .success, let focused = focusedRef else { return false }
+        let element = focused as! AXUIElement
+
+        var roleRef: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &roleRef)
+        let role = (roleRef as? String) ?? ""
+
+        let textRoles: Set<String> = [
+            "AXTextField",
+            "AXTextArea",
+            "AXComboBox",
+            "AXSearchField",
+            "AXSecureTextField"
+        ]
+        if textRoles.contains(role) {
+            return true
+        }
+
+        var subroleRef: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subroleRef)
+        let subrole = (subroleRef as? String) ?? ""
+        if subrole == "AXSecureTextField" || subrole == "AXSearchField" {
+            return true
+        }
+
+        // Web contentEditable / inputs sometimes report non-standard roles with a settable AXValue
+        let nonTextRoles: Set<String> = [
+            "AXSlider", "AXScrollBar", "AXCheckBox", "AXRadioButton",
+            "AXPopUpButton", "AXMenuButton", "AXSplitter", "AXDisclosureTriangle",
+            "AXWindow", "AXApplication", "AXGroup", "AXScrollArea", "AXWebArea"
+        ]
+        if !nonTextRoles.contains(role) {
+            var settable: DarwinBoolean = false
+            if AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable) == .success,
+               settable.boolValue {
+                return true
+            }
+        }
+        return false
+    }
+
     private static func keyCode(for name: String) -> CGKeyCode? {
         switch name {
         case "return", "enter": return 36

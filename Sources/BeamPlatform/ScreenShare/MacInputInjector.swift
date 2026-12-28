@@ -3,9 +3,12 @@ import ApplicationServices
 import BeamCore
 import CoreGraphics
 import Foundation
+import os
 
 /// Injects normalized remote mouse/touch and keyboard events into macOS using CGEvent.
 public enum MacInputInjector {
+    private static let logger = Logger(subsystem: "com.beamlink.macos", category: "InputInjector")
+
     public static func ensureAccessibilityPermission(prompt: Bool = false) -> Bool {
         if prompt {
             let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
@@ -15,7 +18,10 @@ public enum MacInputInjector {
     }
 
     public static func handle(_ event: RemoteControlEvent) {
-        guard ensureAccessibilityPermission(prompt: false) else { return }
+        guard ensureAccessibilityPermission(prompt: false) else {
+            logger.warning("Dropping remote control event '\(event.kind, privacy: .public)': Accessibility permission not granted.")
+            return
+        }
         let bounds = CGDisplayBounds(CGMainDisplayID())
         let px = bounds.origin.x + clamp01(event.x) * bounds.width
         let py = bounds.origin.y + clamp01(event.y) * bounds.height

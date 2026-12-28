@@ -6,6 +6,8 @@ import SwiftUI
 
 @MainActor
 final class BeamLinkAppDelegate: NSObject, NSApplicationDelegate {
+    let viewModel = AppViewModel()
+    private var statusBarController: StatusBarController?
     private var servicesProvider: FinderServicesProvider?
     private let seasonIconManager = SeasonIconManager()
 
@@ -19,47 +21,20 @@ final class BeamLinkAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        seasonIconManager.start()
-        if let provider = servicesProvider {
-            NSApp.servicesProvider = provider
-            NSUpdateDynamicServices()
-        }
+        bind(viewModel: viewModel)
+        statusBarController = StatusBarController(viewModel: viewModel)
     }
 }
 
 @main
 struct BeamLinkApp: App {
     @NSApplicationDelegateAdaptor(BeamLinkAppDelegate.self) private var appDelegate
-    @StateObject private var viewModel = AppViewModel()
 
     var body: some Scene {
-        MenuBarExtra {
-            MenuBarPopoverView(viewModel: viewModel)
-                .onAppear {
-                    appDelegate.bind(viewModel: viewModel)
-                }
-        } label: {
-            Image(nsImage: viewModel.menuBarImage)
-                .accessibilityLabel("BeamLink")
-                .onAppear {
-                    appDelegate.bind(viewModel: viewModel)
-                }
+        Settings {
+            SettingsWindowView(viewModel: appDelegate.viewModel)
+                .frame(width: 560, height: 520)
         }
-        .menuBarExtraStyle(.window)
-
-        Window("BeamLink", id: "settings") {
-            SettingsWindowView(viewModel: viewModel)
-                .frame(width: 560, height: 460)
-                .onAppear {
-                    appDelegate.bind(viewModel: viewModel)
-                }
-        }
-        .windowResizability(.contentSize)
-
-        Window("BeamLink Screen Share", id: "screen-share") {
-            ScreenShareViewerWindow(viewModel: viewModel)
-        }
-        .defaultSize(width: 340, height: 780)
     }
 }
 

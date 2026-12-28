@@ -11,11 +11,8 @@ struct KDEOnlineApp: App {
         MenuBarExtra {
             MenuBarPopoverView(viewModel: viewModel)
         } label: {
-            Label {
-                Text("KDE Online")
-            } icon: {
-                Image(systemName: viewModel.menuBarIconName)
-            }
+            Image(nsImage: viewModel.menuBarImage)
+                .accessibilityLabel("KDE Online")
         }
         .menuBarExtraStyle(.window)
 

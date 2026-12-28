@@ -1,5 +1,6 @@
 import BeamCore
 import Foundation
+import os
 @preconcurrency import WebRTC
 
 public enum ScreenShareRole: Sendable, Equatable {
@@ -13,9 +14,15 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
     public static let audioChannelLabel = "beamlink-audio"
     public static let controlChannelLabel = "beamlink-control"
 
+    private static let logger = Logger(subsystem: "com.beamlink.macos", category: "WebRTC")
+    private static let minBitrateKbps = 3_000
+    private static let startBitrateKbps = 8_000
+    private static let maxBitrateKbps = 16_000
+
     private let factory: RTCPeerConnectionFactory
     private let queue = DispatchQueue(label: "com.beamlink.webrtc")
     private var peerConnection: RTCPeerConnection?
+    private var localVideoSender: RTCRtpSender?
     private var localVideoSource: RTCVideoSource?
     private var localVideoCapturer: RTCVideoCapturer?
     private var audioDataChannel: RTCDataChannel?
@@ -24,6 +31,7 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
     private let audioPlayer = PcmAudioPlayer()
     private var pendingRemoteIce: [RTCIceCandidate] = []
     private var hasRemoteDescription = false
+    private var statsLoggedForSession: String?
 
     public private(set) var activeSessionId: String?
     public private(set) var role: ScreenShareRole = .idle
@@ -66,17 +74,8 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
         let videoCapturer = RTCVideoCapturer(delegate: videoSource)
         let videoTrack = factory.videoTrack(with: videoSource, trackId: "screen0")
         let sender = pc.add(videoTrack, streamIds: ["beamlink-screen"])
-        if let sender {
-            let params = sender.parameters
-            params.degradationPreference = NSNumber(value: RTCDegradationPreference.maintainResolution.rawValue)
-            if let encoding = params.encodings.first {
-                encoding.maxBitrateBps = NSNumber(value: 8_000_000)
-                encoding.minBitrateBps = NSNumber(value: 1_500_000)
-                encoding.maxFramerate = NSNumber(value: 60)
-                encoding.scaleResolutionDownBy = NSNumber(value: 1.0)
-            }
-            sender.parameters = params
-        }
+        self.localVideoSender = sender
+        applyHighQualitySenderParameters()
         self.localVideoSource = videoSource
         self.localVideoCapturer = videoCapturer
 
@@ -113,7 +112,12 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
             }
         )
         self.capturer = screenCapturer
-        try await screenCapturer.start(maxWidth: 1920, fps: 60, captureAudio: captureAudio)
+        do {
+            try await screenCapturer.start(maxWidth: 1920, fps: 60, captureAudio: captureAudio)
+        } catch {
+            await stopInternal(sendSignal: false)
+            throw error
+        }
 
         let constraints = RTCMediaConstraints(
             mandatoryConstraints: [
@@ -127,15 +131,25 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
                 self?.onSessionStopped?(error?.localizedDescription ?? "Failed to create WebRTC offer.")
                 return
             }
-            pc.setLocalDescription(sdp) { [weak self] err in
+            let tunedText = SdpVideoTuning.tune(
+                sdp.sdp,
+                preferH264: true,
+                minBitrateKbps: Self.minBitrateKbps,
+                startBitrateKbps: Self.startBitrateKbps,
+                maxBitrateKbps: Self.maxBitrateKbps
+            )
+            let tunedSdp = RTCSessionDescription(type: .offer, sdp: tunedText)
+            pc.setLocalDescription(tunedSdp) { [weak self] err in
                 guard let self else { return }
                 if let err {
+                    Self.logger.error("setLocalDescription(offer) failed: \(err.localizedDescription, privacy: .public)")
                     self.onSessionStopped?(err.localizedDescription)
                     return
                 }
+                Self.logger.info("Sending tuned WebRTC offer for session \(sessionId, privacy: .public)")
                 self.onOfferCreated?(RtcOfferPayload(
                     sessionId: sessionId,
-                    sdp: sdp.sdp,
+                    sdp: tunedSdp.sdp,
                     hasAudio: captureAudio
                 ))
                 self.onStateChanged?(.sharing, "Connecting to Android...")
@@ -155,10 +169,18 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
         let pc = makePeerConnection(iceConfig: iceConfig)
         self.peerConnection = pc
 
-        let remoteSdp = RTCSessionDescription(type: .offer, sdp: payload.sdp)
+        let tunedOfferText = SdpVideoTuning.tune(
+            payload.sdp,
+            preferH264: true,
+            minBitrateKbps: Self.minBitrateKbps,
+            startBitrateKbps: Self.startBitrateKbps,
+            maxBitrateKbps: Self.maxBitrateKbps
+        )
+        let remoteSdp = RTCSessionDescription(type: .offer, sdp: tunedOfferText)
         pc.setRemoteDescription(remoteSdp) { [weak self] err in
             guard let self else { return }
             if let err {
+                Self.logger.error("setRemoteDescription(offer) failed: \(err.localizedDescription, privacy: .public)")
                 self.onSessionStopped?(err.localizedDescription)
                 return
             }
@@ -177,15 +199,25 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
                     self?.onSessionStopped?(ansErr?.localizedDescription ?? "Failed to create WebRTC answer.")
                     return
                 }
-                pc.setLocalDescription(answer) { [weak self] setErr in
+                let tunedAnswerText = SdpVideoTuning.tune(
+                    answer.sdp,
+                    preferH264: true,
+                    minBitrateKbps: Self.minBitrateKbps,
+                    startBitrateKbps: Self.startBitrateKbps,
+                    maxBitrateKbps: Self.maxBitrateKbps
+                )
+                let tunedAnswer = RTCSessionDescription(type: .answer, sdp: tunedAnswerText)
+                pc.setLocalDescription(tunedAnswer) { [weak self] setErr in
                     guard let self else { return }
                     if let setErr {
+                        Self.logger.error("setLocalDescription(answer) failed: \(setErr.localizedDescription, privacy: .public)")
                         self.onSessionStopped?(setErr.localizedDescription)
                         return
                     }
+                    Self.logger.info("Sending tuned WebRTC answer for session \(payload.sessionId, privacy: .public)")
                     self.onAnswerCreated?(RtcAnswerPayload(
                         sessionId: payload.sessionId,
-                        sdp: answer.sdp
+                        sdp: tunedAnswer.sdp
                     ))
                 }
             }
@@ -194,14 +226,23 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
 
     public func handleRemoteAnswer(_ payload: RtcAnswerPayload) {
         guard payload.sessionId == activeSessionId, let pc = peerConnection else { return }
-        let remoteSdp = RTCSessionDescription(type: .answer, sdp: payload.sdp)
+        let tunedAnswerText = SdpVideoTuning.tune(
+            payload.sdp,
+            preferH264: true,
+            minBitrateKbps: Self.minBitrateKbps,
+            startBitrateKbps: Self.startBitrateKbps,
+            maxBitrateKbps: Self.maxBitrateKbps
+        )
+        let remoteSdp = RTCSessionDescription(type: .answer, sdp: tunedAnswerText)
         pc.setRemoteDescription(remoteSdp) { [weak self] err in
             guard let self else { return }
             if let err {
+                Self.logger.error("setRemoteDescription(answer) failed: \(err.localizedDescription, privacy: .public)")
                 self.onSessionStopped?(err.localizedDescription)
                 return
             }
             self.hasRemoteDescription = true
+            self.applyHighQualitySenderParameters()
             self.drainPendingIce()
         }
     }
@@ -255,15 +296,64 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
         peerConnection?.delegate = nil
         peerConnection?.close()
         peerConnection = nil
+        localVideoSender = nil
         localVideoCapturer = nil
         localVideoSource = nil
         latestRemoteVideoTrack = nil
+        statsLoggedForSession = nil
         hasRemoteDescription = false
         pendingRemoteIce.removeAll()
         onRemoteVideoTrack?(nil)
         role = .idle
         activeSessionId = nil
         onStateChanged?(.idle, "Stopped")
+    }
+
+    private func applyHighQualitySenderParameters() {
+        guard let sender = localVideoSender else { return }
+        let params = sender.parameters
+        params.degradationPreference = NSNumber(value: RTCDegradationPreference.maintainResolution.rawValue)
+        if let encoding = params.encodings.first {
+            encoding.maxBitrateBps = NSNumber(value: Self.maxBitrateKbps * 1000)
+            encoding.minBitrateBps = NSNumber(value: Self.minBitrateKbps * 1000)
+            encoding.maxFramerate = NSNumber(value: 60)
+            encoding.scaleResolutionDownBy = NSNumber(value: 1.0)
+        }
+        sender.parameters = params
+    }
+
+    private func scheduleStatsLog(sessionId: String) {
+        guard statsLoggedForSession != sessionId else { return }
+        statsLoggedForSession = sessionId
+        queue.asyncAfter(deadline: .now() + 3.0) { [weak self] in
+            guard let self, self.activeSessionId == sessionId, let pc = self.peerConnection else { return }
+            pc.statistics { report in
+                var codecById: [String: String] = [:]
+                var pairInfo = "unknown"
+                var videoSummaries: [String] = []
+                for (_, stat) in report.statistics {
+                    if stat.type == "codec", let mime = stat.values["mimeType"] as? String {
+                        codecById[stat.id] = mime
+                    } else if stat.type == "candidate-pair", (stat.values["nominated"] as? Bool) == true {
+                        let rtt = stat.values["currentRoundTripTime"].map { "\($0)" } ?? "?"
+                        pairInfo = "nominated rtt=\(rtt)"
+                    }
+                }
+                for (_, stat) in report.statistics where stat.type == "inbound-rtp" || stat.type == "outbound-rtp" {
+                    let kind = (stat.values["kind"] as? String) ?? (stat.values["mediaType"] as? String) ?? ""
+                    guard kind == "video" else { continue }
+                    let codecId = (stat.values["codecId"] as? String) ?? ""
+                    let codec = codecById[codecId] ?? "?"
+                    let w = stat.values["frameWidth"].map { "\($0)" } ?? "?"
+                    let h = stat.values["frameHeight"].map { "\($0)" } ?? "?"
+                    let fps = stat.values["framesPerSecond"].map { "\($0)" } ?? "?"
+                    let bytes = (stat.values["bytesReceived"] ?? stat.values["bytesSent"]).map { "\($0)" } ?? "?"
+                    videoSummaries.append("\(stat.type) codec=\(codec) \(w)x\(h)@\(fps)fps bytes=\(bytes)")
+                }
+                let summary = videoSummaries.isEmpty ? "no-video-rtp" : videoSummaries.joined(separator: " | ")
+                Self.logger.info("WebRTC stats [\(sessionId, privacy: .public)] pair=\(pairInfo, privacy: .public) \(summary, privacy: .public)")
+            }
+        }
     }
 
     private func makePeerConnection(iceConfig: IceServerConfig) -> RTCPeerConnection {
@@ -309,6 +399,7 @@ extension WebRTCScreenShareManager: RTCPeerConnectionDelegate {
 
     public func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
         if let track = stream.videoTracks.first {
+            latestRemoteVideoTrack = track
             onRemoteVideoTrack?(track)
         }
     }
@@ -317,8 +408,13 @@ extension WebRTCScreenShareManager: RTCPeerConnectionDelegate {
     public func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
 
     public func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
+        Self.logger.info("ICE state -> \(newState.rawValue, privacy: .public)")
         switch newState {
         case .connected, .completed:
+            applyHighQualitySenderParameters()
+            if let sid = activeSessionId {
+                scheduleStatsLog(sessionId: sid)
+            }
             onStateChanged?(role, role == .sharing ? "Sharing screen (P2P live)" : "Viewing screen (P2P live)")
         case .failed:
             onStateChanged?(role, "Connection failed (try configuring TURN)")
@@ -355,6 +451,7 @@ extension WebRTCScreenShareManager: RTCPeerConnectionDelegate {
 
     public func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams mediaStreams: [RTCMediaStream]) {
         if let videoTrack = rtpReceiver.track as? RTCVideoTrack {
+            latestRemoteVideoTrack = videoTrack
             onRemoteVideoTrack?(videoTrack)
         }
     }

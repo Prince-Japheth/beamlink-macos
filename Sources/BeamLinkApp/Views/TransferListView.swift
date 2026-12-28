@@ -38,9 +38,19 @@ public struct TransferListView: View {
             }
 
             if !viewModel.recentTransfers.isEmpty {
-                Text("Recent")
-                    .font(.caption.weight(.semibold))
+                HStack {
+                    Text("Recent")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Clear") {
+                        viewModel.clearRecentTransfers()
+                    }
+                    .font(.caption)
+                    .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
+                    .help("Clear recent transfer history")
+                }
                 ForEach(viewModel.recentTransfers.prefix(5)) { item in
                     HStack(spacing: 6) {
                         IconsaxIcon(item.direction == .incoming ? "received" : "send", size: 13)

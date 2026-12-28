@@ -31,7 +31,7 @@ public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate
         self.onStopped = onStopped
     }
 
-    public func start(maxWidth: Int = 1920, fps: Int = 60, captureAudio: Bool = true) async throws {
+    public func start(maxWidth: Int = 2560, fps: Int = 30, captureAudio: Bool = true) async throws {
         silentPacketStreak = 0
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first else {
@@ -61,8 +61,9 @@ public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate
         let filter = SCContentFilter(display: display, excludingWindows: [])
         let config = SCStreamConfiguration()
 
-        let srcW = display.width
-        let srcH = display.height
+        let mode = CGDisplayCopyDisplayMode(display.displayID)
+        let srcW = mode?.pixelWidth ?? (display.width * 2)
+        let srcH = mode?.pixelHeight ?? (display.height * 2)
         let targetW = min(srcW, maxWidth)
         let targetH = max(2, Int((Double(srcH) * Double(targetW) / Double(srcW)).rounded()) & ~1)
         config.width = targetW & ~1

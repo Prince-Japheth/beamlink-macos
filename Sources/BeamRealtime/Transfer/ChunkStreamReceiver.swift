@@ -26,6 +26,8 @@ public actor ChunkStreamReceiver {
         var receivedIndices: Set<Int> = []
         var receivedBytes: Int64 = 0
         var completeSignaled = false
+        var lastActivity: Date = Date()
+        var stallAckAttempts: Int = 0
     }
 
     private var sessions: [String: IncomingSession] = [:]
@@ -88,6 +90,8 @@ public actor ChunkStreamReceiver {
             try session.handle?.write(contentsOf: bytes)
             session.receivedIndices.insert(index)
             session.receivedBytes += Int64(bytes.count)
+            session.lastActivity = Date()
+            session.stallAckAttempts = 0
             sessions[transferId] = session
         }
 
@@ -136,6 +140,29 @@ public actor ChunkStreamReceiver {
     public func missingAck(transferId: String) -> TransferAckPayload? {
         guard let session = sessions[transferId] else { return nil }
         return makeAck(session: session)
+    }
+
+    public func pollStalledSessions(
+        now: Date = Date(),
+        nudgeAfter: TimeInterval = 3.0,
+        timeoutAfter: TimeInterval = 18.0
+    ) -> (acks: [TransferAckPayload], timedOut: [String]) {
+        var acks: [TransferAckPayload] = []
+        var timedOut: [String] = []
+        for (id, var session) in sessions {
+            let idle = now.timeIntervalSince(session.lastActivity)
+            if idle >= timeoutAfter {
+                try? session.handle?.close()
+                try? FileManager.default.removeItem(at: session.tempURL)
+                sessions.removeValue(forKey: id)
+                timedOut.append(id)
+            } else if idle >= nudgeAfter && session.stallAckAttempts < ProtocolConstants.maxRetransmitRounds {
+                session.stallAckAttempts += 1
+                sessions[id] = session
+                acks.append(makeAck(session: session))
+            }
+        }
+        return (acks, timedOut)
     }
 
     private func makeAck(session: IncomingSession) -> TransferAckPayload {

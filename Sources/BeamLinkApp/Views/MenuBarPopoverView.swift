@@ -1,4 +1,4 @@
-import KDECore
+import BeamCore
 import SwiftUI
 
 public struct MenuBarPopoverView: View {
@@ -48,7 +48,7 @@ public struct MenuBarPopoverView: View {
                 .fill(statusColor)
                 .frame(width: 9, height: 9)
             VStack(alignment: .leading, spacing: 1) {
-                Text("KDE Online")
+                Text("BeamLink")
                     .font(.headline)
                 Text(viewModel.connectionState.rawValue + (viewModel.peers.isEmpty ? "" : " • \(viewModel.peers.count) device"))
                     .font(.caption)

@@ -11,6 +11,7 @@ final class BeamLinkAppDelegate: NSObject, NSApplicationDelegate {
     private var servicesProvider: FinderServicesProvider?
     private let seasonIconManager = SeasonIconManager()
     private var controlObserver: NSObjectProtocol?
+    private var shareObserver: NSObjectProtocol?
 
     func bind(viewModel: AppViewModel) {
         seasonIconManager.start()
@@ -35,6 +36,23 @@ final class BeamLinkAppDelegate: NSObject, NSApplicationDelegate {
             let action = note.userInfo?["action"] as? String ?? ""
             Task { @MainActor [weak self] in
                 self?.handleControlAction(action)
+            }
+        }
+        shareObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.beamlink.macos.share"),
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let filePaths = note.userInfo?["files"] as? [String] ?? []
+            let text = note.userInfo?["text"] as? String ?? ""
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if !filePaths.isEmpty {
+                    let urls = filePaths.map { URL(fileURLWithPath: $0) }
+                    self.viewModel.sendFiles(urls)
+                } else if !text.isEmpty {
+                    self.viewModel.sendText(text)
+                }
             }
         }
     }

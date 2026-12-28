@@ -56,6 +56,20 @@ public struct SupabaseConfig: Codable, Sendable, Equatable {
     }
 }
 
+public enum LiquidGlassStyle: String, Codable, Sendable, CaseIterable {
+    case clear = "clear"
+    case regular = "regular"
+    case off = "off"
+
+    public var displayName: String {
+        switch self {
+        case .clear: return "Clear (Control Center)"
+        case .regular: return "Regular"
+        case .off: return "Off (Classic Solid)"
+        }
+    }
+}
+
 public struct SyncPreferences: Codable, Sendable, Equatable {
     public var autoSyncEnabled: Bool
     public var syncText: Bool
@@ -65,6 +79,9 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
     public var maxTransferMB: Int
     public var downloadsFolderPath: String
     public var liquidGlassEnabled: Bool
+    public var liquidGlassStyle: LiquidGlassStyle
+    public var liquidGlassModularLayout: Bool
+    public var liquidGlassTintOpacity: Double
     public var turnUrl: String
     public var turnUsername: String
     public var turnPassword: String
@@ -78,6 +95,9 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
         maxTransferMB: Int = 250,
         downloadsFolderPath: String = SyncPreferences.defaultDownloadsPath,
         liquidGlassEnabled: Bool = true,
+        liquidGlassStyle: LiquidGlassStyle = .clear,
+        liquidGlassModularLayout: Bool = true,
+        liquidGlassTintOpacity: Double = 0.0,
         turnUrl: String = "",
         turnUsername: String = "",
         turnPassword: String = ""
@@ -90,6 +110,9 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
         self.maxTransferMB = maxTransferMB
         self.downloadsFolderPath = downloadsFolderPath
         self.liquidGlassEnabled = liquidGlassEnabled
+        self.liquidGlassStyle = liquidGlassStyle
+        self.liquidGlassModularLayout = liquidGlassModularLayout
+        self.liquidGlassTintOpacity = liquidGlassTintOpacity
         self.turnUrl = turnUrl
         self.turnUsername = turnUsername
         self.turnPassword = turnPassword
@@ -104,7 +127,17 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
         maxAutoSyncMB = try c.decodeIfPresent(Int.self, forKey: .maxAutoSyncMB) ?? 25
         maxTransferMB = try c.decodeIfPresent(Int.self, forKey: .maxTransferMB) ?? 250
         downloadsFolderPath = try c.decodeIfPresent(String.self, forKey: .downloadsFolderPath) ?? Self.defaultDownloadsPath
-        liquidGlassEnabled = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassEnabled) ?? true
+        let decodedEnabled = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassEnabled) ?? true
+        if let decodedStyle = try c.decodeIfPresent(LiquidGlassStyle.self, forKey: .liquidGlassStyle) {
+            liquidGlassStyle = decodedStyle
+            liquidGlassEnabled = decodedStyle != .off
+        } else {
+            liquidGlassStyle = decodedEnabled ? .clear : .off
+            liquidGlassEnabled = decodedEnabled
+        }
+        liquidGlassModularLayout = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassModularLayout) ?? true
+        let decodedTint = try c.decodeIfPresent(Double.self, forKey: .liquidGlassTintOpacity) ?? 0.0
+        liquidGlassTintOpacity = min(0.35, max(0.0, decodedTint))
         turnUrl = try c.decodeIfPresent(String.self, forKey: .turnUrl) ?? ""
         turnUsername = try c.decodeIfPresent(String.self, forKey: .turnUsername) ?? ""
         turnPassword = try c.decodeIfPresent(String.self, forKey: .turnPassword) ?? ""

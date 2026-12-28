@@ -122,3 +122,4 @@ public final class KeychainStore: @unchecked Sendable {
         SecItemDelete(query as CFDictionary)
     }
 }
+

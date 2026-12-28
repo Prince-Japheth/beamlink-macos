@@ -132,3 +132,4 @@ public struct MenuBarPopoverView: View {
         }
     }
 }
+

@@ -93,3 +93,4 @@ public struct TransferRecord: Identifiable, Sendable, Equatable {
         return min(1.0, max(0.0, Double(transferredBytes) / Double(totalBytes)))
     }
 }
+

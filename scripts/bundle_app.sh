@@ -61,3 +61,4 @@ EOF
 echo "Ad-hoc signing ${APP_DIR}..."
 codesign --force --deep --sign - "$APP_DIR"
 echo "Done: ${APP_DIR}"
+

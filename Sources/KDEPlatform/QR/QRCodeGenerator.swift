@@ -18,3 +18,4 @@ public enum QRCodeGenerator {
         return nsImage
     }
 }
+

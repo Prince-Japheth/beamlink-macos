@@ -17,3 +17,4 @@ Config/supabase.local.json
 # macOS
 .DS_Store
 *.log
+

@@ -78,3 +78,4 @@ public struct TransferListView: View {
         }
     }
 }
+

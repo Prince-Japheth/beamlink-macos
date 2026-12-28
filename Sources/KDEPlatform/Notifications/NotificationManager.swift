@@ -30,3 +30,4 @@ public final class NotificationManager: @unchecked Sendable {
         UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
     }
 }
+

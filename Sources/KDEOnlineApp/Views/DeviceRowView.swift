@@ -43,3 +43,4 @@ public struct DeviceRowView: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }
+

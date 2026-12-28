@@ -16,3 +16,4 @@ final class PathSanitizerTests: XCTestCase {
         XCTAssertTrue(clean.hasSuffix(".mp4"))
     }
 }
+

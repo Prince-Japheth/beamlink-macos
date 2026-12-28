@@ -90,3 +90,4 @@ public struct SettingsView: View {
         .padding(8)
     }
 }
+

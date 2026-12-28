@@ -8,3 +8,4 @@ End-to-end encrypted, zero-database-storage KDE Connect companion for macOS, pow
 2. Build & run unit tests: `swift test`
 3. Bundle the menu bar app: `./scripts/bundle_app.sh`
 4. Open `dist/KDEOnline.app` and pair with the Android app using the QR code or `KDE1-...` pairing code.
+

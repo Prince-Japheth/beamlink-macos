@@ -56,3 +56,4 @@ public final class ClipboardWriter {
         guardState.markRemoteApplied(hash: hash, changeCount: pasteboard.changeCount)
     }
 }
+

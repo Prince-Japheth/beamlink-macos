@@ -112,3 +112,4 @@ public enum ProtocolConstants {
     public static let maxRetransmitRounds = 3
     public static let heartbeatIntervalSeconds: UInt64 = 25
 }
+

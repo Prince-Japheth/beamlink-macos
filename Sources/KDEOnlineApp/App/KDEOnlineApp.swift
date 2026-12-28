@@ -26,3 +26,4 @@ struct KDEOnlineApp: App {
         .windowResizability(.contentSize)
     }
 }
+

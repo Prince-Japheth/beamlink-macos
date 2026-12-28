@@ -11,6 +11,7 @@ public enum SyncEvent: Sendable {
     case transferProgress(id: String, bytes: Int64, total: Int64)
     case transferCompleted(CompletedIncomingTransfer, from: String)
     case outgoingCompleted(id: String)
+    case transferCancelled(id: String, reason: String)
     case transferFailed(id: String, reason: String)
     case statusError(String)
 }
@@ -196,6 +197,8 @@ public actor SyncEngine {
                 }
             )
             continuation.yield(.outgoingCompleted(id: spec.transferId))
+        } catch is CancellationError {
+            continuation.yield(.transferCancelled(id: spec.transferId, reason: "Cancelled"))
         } catch {
             continuation.yield(.transferFailed(id: spec.transferId, reason: error.localizedDescription))
             throw error
@@ -361,7 +364,7 @@ public actor SyncEngine {
         case .transferCancel(let cancel):
             await sender.handleCancel(cancel)
             await receiver.cancel(transferId: cancel.transferId)
-            continuation.yield(.transferFailed(id: cancel.transferId, reason: cancel.reason))
+            continuation.yield(.transferCancelled(id: cancel.transferId, reason: cancel.reason))
         }
     }
 

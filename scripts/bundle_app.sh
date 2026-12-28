@@ -29,7 +29,123 @@ if [ -f "$ROOT/Config/supabase.local.json" ]; then
   cp "$ROOT/Config/supabase.local.json" "$RESOURCES_DIR/supabase.local.json"
 fi
 
-if [ -f "$ROOT/Resources/AppIcon.icns" ]; then
+if [ -f "$ROOT/Resources/AppIcon.png" ]; then
+  cp "$ROOT/Resources/AppIcon.png" "$RESOURCES_DIR/AppIcon.png"
+fi
+
+ACTIVE_ICON_PNG="$ROOT/Resources/AppIcon.png"
+SEASON_NAME="$(python3 - << 'PY'
+import datetime
+
+def easter(year):
+    a = year % 19
+    b = year // 100
+    c = year % 100
+    d = b // 4
+    e = b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i = c // 4
+    k = c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    n = h + l - 7 * m + 114
+    return datetime.date(year, n // 31, n % 31 + 1)
+
+def advent(year):
+    christmas = datetime.date(year, 12, 25)
+    # Python weekday(): Mon=0..Sun=6; days since Sunday = (weekday+1)%7, or 7 if Sunday
+    days_since_sunday = (christmas.weekday() + 1) % 7
+    if days_since_sunday == 0:
+        days_since_sunday = 7
+    return christmas - datetime.timedelta(days=days_since_sunday + 21)
+
+today = datetime.date.today()
+y, m, d = today.year, today.month, today.day
+if (m == 12 and d >= 15) or (m == 1 and d <= 5):
+    print("christmas")
+elif today >= advent(y):
+    print("advent")
+elif m == 1 and d <= 12:
+    print("epiphany")
+else:
+    diff = (today - easter(y)).days
+    if -46 <= diff <= -8:
+        print("lent")
+    elif -7 <= diff <= -1:
+        print("holyweek")
+    elif 0 <= diff <= 48:
+        print("easter")
+    elif 49 <= diff <= 55:
+        print("pentecost")
+    else:
+        print("")
+PY
+)"
+if [ -n "$SEASON_NAME" ] && [ -f "$ROOT/Resources/Seasons/${SEASON_NAME}.png" ]; then
+  ACTIVE_ICON_PNG="$ROOT/Resources/Seasons/${SEASON_NAME}.png"
+fi
+
+if [ -f "$ACTIVE_ICON_PNG" ] && xcrun --find actool >/dev/null 2>&1; then
+  echo "Compiling Assets.car + AppIcon.icns from ${ACTIVE_ICON_PNG}..."
+  TMP_ICON_WORK="$(mktemp -d)"
+  trap 'rm -rf "$TMP_ICON_WORK"' EXIT
+  TMP_ASSETS="$TMP_ICON_WORK/Assets.xcassets"
+  TMP_APPICON="$TMP_ASSETS/AppIcon.appiconset"
+  TMP_PLIST="$TMP_ICON_WORK/partial.plist"
+  mkdir -p "$TMP_APPICON"
+
+  sips -z 16 16     "$ACTIVE_ICON_PNG" --out "$TMP_APPICON/icon_16x16.png" >/dev/null
+  sips -z 32 32     "$ACTIVE_ICON_PNG" --out "$TMP_APPICON/icon_16x16@2x.png" >/dev/null
+  sips -z 32 32     "$ACTIVE_ICON_PNG" --out "$TMP_APPICON/icon_32x32.png" >/dev/null
+  sips -z 64 64     "$ACTIVE_ICON_PNG" --out "$TMP_APPICON/icon_32x32@2x.png" >/dev/null
+  sips -z 128 128   "$ACTIVE_ICON_PNG" --out "$TMP_APPICON/icon_128x128.png" >/dev/null
+  sips -z 256 256   "$ACTIVE_ICON_PNG" --out "$TMP_APPICON/icon_128x128@2x.png" >/dev/null
+  sips -z 256 256   "$ACTIVE_ICON_PNG" --out "$TMP_APPICON/icon_256x256.png" >/dev/null
+  sips -z 512 512   "$ACTIVE_ICON_PNG" --out "$TMP_APPICON/icon_256x256@2x.png" >/dev/null
+  sips -z 512 512   "$ACTIVE_ICON_PNG" --out "$TMP_APPICON/icon_512x512.png" >/dev/null
+  sips -z 1024 1024 "$ACTIVE_ICON_PNG" --out "$TMP_APPICON/icon_512x512@2x.png" >/dev/null
+
+  cat > "$TMP_ASSETS/Contents.json" << 'JSON'
+{
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}
+JSON
+
+  cat > "$TMP_APPICON/Contents.json" << 'JSON'
+{
+  "images": [
+    { "filename": "icon_16x16.png",      "idiom": "mac", "scale": "1x", "size": "16x16" },
+    { "filename": "icon_16x16@2x.png",   "idiom": "mac", "scale": "2x", "size": "16x16" },
+    { "filename": "icon_32x32.png",      "idiom": "mac", "scale": "1x", "size": "32x32" },
+    { "filename": "icon_32x32@2x.png",   "idiom": "mac", "scale": "2x", "size": "32x32" },
+    { "filename": "icon_128x128.png",    "idiom": "mac", "scale": "1x", "size": "128x128" },
+    { "filename": "icon_128x128@2x.png", "idiom": "mac", "scale": "2x", "size": "128x128" },
+    { "filename": "icon_256x256.png",    "idiom": "mac", "scale": "1x", "size": "256x256" },
+    { "filename": "icon_256x256@2x.png", "idiom": "mac", "scale": "2x", "size": "256x256" },
+    { "filename": "icon_512x512.png",    "idiom": "mac", "scale": "1x", "size": "512x512" },
+    { "filename": "icon_512x512@2x.png", "idiom": "mac", "scale": "2x", "size": "512x512" }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}
+JSON
+
+  xcrun actool "$TMP_ASSETS" \
+    --compile "$RESOURCES_DIR" \
+    --platform macosx \
+    --minimum-deployment-target 14.0 \
+    --app-icon AppIcon \
+    --output-partial-info-plist "$TMP_PLIST" >/dev/null
+  rm -rf "$TMP_ICON_WORK"
+  trap - EXIT
+elif [ -f "$ROOT/Resources/AppIcon.icns" ]; then
   cp "$ROOT/Resources/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
 fi
 
@@ -51,6 +167,8 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
   <key>CFBundleExecutable</key>
   <string>BeamLinkApp</string>
   <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
+  <key>CFBundleIconName</key>
   <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
   <string>com.beamlink.macos</string>

@@ -2,45 +2,45 @@
 import PackageDescription
 
 let package = Package(
-    name: "KDEOnline",
+    name: "BeamLink",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .library(name: "KDECore", targets: ["KDECore"]),
-        .library(name: "KDERealtime", targets: ["KDERealtime"]),
-        .library(name: "KDEPlatform", targets: ["KDEPlatform"]),
-        .executable(name: "KDEOnlineApp", targets: ["KDEOnlineApp"])
+        .library(name: "BeamCore", targets: ["BeamCore"]),
+        .library(name: "BeamRealtime", targets: ["BeamRealtime"]),
+        .library(name: "BeamPlatform", targets: ["BeamPlatform"]),
+        .executable(name: "BeamLinkApp", targets: ["BeamLinkApp"])
     ],
     targets: [
         .target(
-            name: "KDECore",
-            path: "Sources/KDECore"
+            name: "BeamCore",
+            path: "Sources/BeamCore"
         ),
         .target(
-            name: "KDERealtime",
-            dependencies: ["KDECore"],
-            path: "Sources/KDERealtime"
+            name: "BeamRealtime",
+            dependencies: ["BeamCore"],
+            path: "Sources/BeamRealtime"
         ),
         .target(
-            name: "KDEPlatform",
-            dependencies: ["KDECore"],
-            path: "Sources/KDEPlatform"
+            name: "BeamPlatform",
+            dependencies: ["BeamCore"],
+            path: "Sources/BeamPlatform"
         ),
         .executableTarget(
-            name: "KDEOnlineApp",
-            dependencies: ["KDECore", "KDERealtime", "KDEPlatform"],
-            path: "Sources/KDEOnlineApp"
+            name: "BeamLinkApp",
+            dependencies: ["BeamCore", "BeamRealtime", "BeamPlatform"],
+            path: "Sources/BeamLinkApp"
         ),
         .testTarget(
-            name: "KDECoreTests",
-            dependencies: ["KDECore"],
-            path: "Tests/KDECoreTests"
+            name: "BeamCoreTests",
+            dependencies: ["BeamCore"],
+            path: "Tests/BeamCoreTests"
         ),
         .testTarget(
-            name: "KDERealtimeTests",
-            dependencies: ["KDECore", "KDERealtime"],
-            path: "Tests/KDERealtimeTests"
+            name: "BeamRealtimeTests",
+            dependencies: ["BeamCore", "BeamRealtime"],
+            path: "Tests/BeamRealtimeTests"
         )
     ]
 )

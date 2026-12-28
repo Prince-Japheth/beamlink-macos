@@ -44,17 +44,24 @@ public enum MacInputInjector {
         case "up":
             postMouse(.leftMouseUp, at: point, button: .left)
         case "scroll":
-            let wheelY = Int32((event.dy * 60.0).rounded())
-            let wheelX = Int32((event.dx * 60.0).rounded())
+            let rawY = event.dy * 18.0
+            let rawX = event.dx * 18.0
+            let wheelY = Int32(rawY.rounded())
+            let wheelX = Int32(rawX.rounded())
+            let finalY: Int32 = wheelY != 0 ? wheelY : (event.dy > 0 ? 1 : (event.dy < 0 ? -1 : 0))
+            let finalX: Int32 = wheelX != 0 ? wheelX : (event.dx > 0 ? 1 : (event.dx < 0 ? -1 : 0))
+            guard finalY != 0 || finalX != 0 else { return }
             if let scroll = CGEvent(
                 scrollWheelEvent2Source: nil,
                 units: .pixel,
                 wheelCount: 2,
-                wheel1: wheelY,
-                wheel2: wheelX,
+                wheel1: finalY,
+                wheel2: finalX,
                 wheel3: 0
             ) {
+                scroll.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
                 scroll.post(tap: .cghidEventTap)
+                logger.info("Injected scroll wheelY=\(finalY, privacy: .public) wheelX=\(finalX, privacy: .public)")
             }
         case "text":
             guard let text = event.text, !text.isEmpty else { return }

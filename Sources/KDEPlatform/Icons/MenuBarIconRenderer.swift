@@ -98,3 +98,4 @@ public enum MenuBarIconRenderer {
         return image
     }
 }
+

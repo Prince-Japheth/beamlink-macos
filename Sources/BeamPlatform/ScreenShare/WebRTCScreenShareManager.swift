@@ -113,7 +113,7 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
         )
         self.capturer = screenCapturer
         do {
-            try await screenCapturer.start(maxWidth: 1920, fps: 60, captureAudio: captureAudio)
+            try await screenCapturer.start(maxWidth: 2560, fps: 30, captureAudio: captureAudio)
         } catch {
             await stopInternal(sendSignal: false)
             throw error
@@ -271,13 +271,18 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
     }
 
     public func stop() async -> ScreenShareStopPayload? {
-        let sid = activeSessionId
+        let sid = activeSessionId ?? "stop-any"
+        // Send instant stop over WebRTC control DataChannel before tearing down the PC
+        sendControlEvent(RemoteControlEvent(kind: "stop"))
         await stopInternal(sendSignal: false)
-        return sid.map { ScreenShareStopPayload(sessionId: $0) }
+        return ScreenShareStopPayload(sessionId: sid)
     }
 
     public func handleRemoteStop(_ payload: ScreenShareStopPayload) async {
-        guard payload.sessionId == activeSessionId else { return }
+        let matches = payload.sessionId == activeSessionId
+            || payload.sessionId == "stop-any"
+            || activeSessionId == nil
+        guard matches else { return }
         await stopInternal(sendSignal: false)
         onSessionStopped?(payload.reason)
     }
@@ -463,6 +468,13 @@ extension WebRTCScreenShareManager: RTCDataChannelDelegate {
     public func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
         if dataChannel.label == WebRTCScreenShareManager.controlChannelLabel && !buffer.isBinary {
             if let event = try? JSONDecoder().decode(RemoteControlEvent.self, from: buffer.data) {
+                if event.kind == "stop" {
+                    Task {
+                        await self.stopInternal(sendSignal: false)
+                        self.onSessionStopped?("Screen share stopped by Android.")
+                    }
+                    return
+                }
                 onControlEvent?(event)
             }
             return

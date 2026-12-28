@@ -10,6 +10,7 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
     private let isAppBundle: Bool
     private var ringTimer: Timer?
     public var onStopRingRequested: (@Sendable () -> Void)?
+    public var onOpenPanelRequested: (@Sendable () -> Void)?
 
     public override init() {
         self.isAppBundle = Bundle.main.bundleURL.pathExtension.lowercased() == "app"
@@ -95,9 +96,15 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        if response.notification.request.identifier == Self.pingNotificationId {
+        let req = response.notification.request
+        if req.identifier == Self.pingNotificationId {
             stopRinging()
             onStopRingRequested?()
+        } else if let path = req.content.userInfo["filePath"] as? String,
+                  FileManager.default.fileExists(atPath: path) {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        } else {
+            onOpenPanelRequested?()
         }
         completionHandler()
     }
@@ -133,7 +140,7 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
     }
 
-    public func finishTransferNotification(id: String, title: String, body: String, sound: Bool = false) {
+    public func finishTransferNotification(id: String, title: String, body: String, sound: Bool = false, filePath: String? = nil) {
         guard isAppBundle else { return }
         let progressId = "transfer-\(id)"
         let center = UNUserNotificationCenter.current()
@@ -143,6 +150,9 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
+        if let filePath {
+            content.userInfo = ["filePath": filePath]
+        }
         if sound {
             content.sound = .default
         }

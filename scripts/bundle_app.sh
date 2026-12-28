@@ -374,6 +374,31 @@ if [ -f "$SHARE_SRC" ] && [ -d "$(xcrun --sdk macosx --show-sdk-path 2>/dev/null
       -framework UniformTypeIdentifiers \
       "$SHARE_SRC" \
       -o "$SHARE_MACOS/BeamLinkShare"; then
+    SHARE_RES_DIR="$SHARE_DIR/Contents/Resources"
+    mkdir -p "$SHARE_RES_DIR"
+    SHARE_ICON_SRC="$ROOT/Resources/ShareIcon.png"
+    if [ -f "$SHARE_ICON_SRC" ] && command -v iconutil >/dev/null 2>&1; then
+      TMP_SHARE_ICONSET="$(mktemp -d)/ShareIcon.iconset"
+      mkdir -p "$TMP_SHARE_ICONSET"
+      sips -z 16 16     "$SHARE_ICON_SRC" --out "$TMP_SHARE_ICONSET/icon_16x16.png" >/dev/null
+      sips -z 32 32     "$SHARE_ICON_SRC" --out "$TMP_SHARE_ICONSET/icon_16x16@2x.png" >/dev/null
+      sips -z 32 32     "$SHARE_ICON_SRC" --out "$TMP_SHARE_ICONSET/icon_32x32.png" >/dev/null
+      sips -z 64 64     "$SHARE_ICON_SRC" --out "$TMP_SHARE_ICONSET/icon_32x32@2x.png" >/dev/null
+      sips -z 128 128   "$SHARE_ICON_SRC" --out "$TMP_SHARE_ICONSET/icon_128x128.png" >/dev/null
+      sips -z 256 256   "$SHARE_ICON_SRC" --out "$TMP_SHARE_ICONSET/icon_128x128@2x.png" >/dev/null
+      sips -z 256 256   "$SHARE_ICON_SRC" --out "$TMP_SHARE_ICONSET/icon_256x256.png" >/dev/null
+      sips -z 512 512   "$SHARE_ICON_SRC" --out "$TMP_SHARE_ICONSET/icon_256x256@2x.png" >/dev/null
+      sips -z 512 512   "$SHARE_ICON_SRC" --out "$TMP_SHARE_ICONSET/icon_512x512.png" >/dev/null
+      sips -z 1024 1024 "$SHARE_ICON_SRC" --out "$TMP_SHARE_ICONSET/icon_512x512@2x.png" >/dev/null
+      iconutil -c icns "$TMP_SHARE_ICONSET" -o "$SHARE_RES_DIR/ShareIcon.icns"
+      rm -rf "$(dirname "$TMP_SHARE_ICONSET")"
+    fi
+    if [ -f "$ROOT/Resources/ShareIconTemplate.png" ]; then
+      cp "$ROOT/Resources/ShareIconTemplate.png" "$SHARE_RES_DIR/ShareIconTemplate.png"
+    fi
+    if [ -f "$ROOT/Resources/ShareIconTemplate@2x.png" ]; then
+      cp "$ROOT/Resources/ShareIconTemplate@2x.png" "$SHARE_RES_DIR/ShareIconTemplate@2x.png"
+    fi
     cat > "$SHARE_DIR/Contents/Info.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -385,6 +410,8 @@ if [ -f "$SHARE_SRC" ] && [ -d "$(xcrun --sdk macosx --show-sdk-path 2>/dev/null
   <string>BeamLink</string>
   <key>CFBundleExecutable</key>
   <string>BeamLinkShare</string>
+  <key>CFBundleIconFile</key>
+  <string>ShareIcon</string>
   <key>CFBundleIdentifier</key>
   <string>com.beamlink.macos.share</string>
   <key>CFBundleInfoDictionaryVersion</key>
@@ -403,6 +430,8 @@ if [ -f "$SHARE_SRC" ] && [ -d "$(xcrun --sdk macosx --show-sdk-path 2>/dev/null
   <dict>
     <key>NSExtensionAttributes</key>
     <dict>
+      <key>NSExtensionServiceToolbarIconFile</key>
+      <string>ShareIconTemplate</string>
       <key>NSExtensionActivationRule</key>
       <dict>
         <key>NSExtensionActivationSupportsFileWithMaxCount</key>

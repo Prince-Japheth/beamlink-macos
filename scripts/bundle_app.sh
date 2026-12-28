@@ -23,6 +23,10 @@ if [ -f "$ROOT/Config/supabase.local.json" ]; then
   cp "$ROOT/Config/supabase.local.json" "$RESOURCES_DIR/supabase.local.json"
 fi
 
+if [ -f "$ROOT/Resources/AppIcon.icns" ]; then
+  cp "$ROOT/Resources/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
+fi
+
 cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -32,6 +36,8 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
   <string>en</string>
   <key>CFBundleExecutable</key>
   <string>KDEOnlineApp</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
   <string>com.kdeonline.macos</string>
   <key>CFBundleInfoDictionaryVersion</key>
@@ -60,5 +66,6 @@ EOF
 
 echo "Ad-hoc signing ${APP_DIR}..."
 codesign --force --deep --sign - "$APP_DIR"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_DIR" 2>/dev/null || true
 echo "Done: ${APP_DIR}"
 

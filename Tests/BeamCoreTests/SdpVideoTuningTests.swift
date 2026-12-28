@@ -65,3 +65,4 @@ final class SdpVideoTuningTests: XCTestCase {
         XCTAssertEqual(SdpVideoTuning.tune(audioOnly), audioOnly)
     }
 }
+

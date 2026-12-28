@@ -1,4 +1,4 @@
-import KDECore
+import BeamCore
 import SwiftUI
 
 public struct TransferListView: View {

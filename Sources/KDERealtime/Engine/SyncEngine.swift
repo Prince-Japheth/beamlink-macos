@@ -28,14 +28,14 @@ public actor SyncEngine {
     private var peers: [String: PairedDevice] = [:]
     private var eventLoopTask: Task<Void, Never>?
 
-    private var continuation: AsyncStream<SyncEvent>.Continuation?
+    private nonisolated let continuation: AsyncStream<SyncEvent>.Continuation
     public nonisolated let events: AsyncStream<SyncEvent>
 
     public init(deviceId: String, deviceName: String) {
         self.deviceId = deviceId
         self.deviceName = deviceName
-        var cont: AsyncStream<SyncEvent>.Continuation?
-        self.events = AsyncStream { cont = $0 }
+        let (stream, cont) = AsyncStream.makeStream(of: SyncEvent.self)
+        self.events = stream
         self.continuation = cont
     }
 
@@ -49,18 +49,18 @@ public actor SyncEngine {
 
     public func start(config: SupabaseConfig, masterSecret: Data) async {
         guard config.isConfigured else {
-            continuation?.yield(.connectionState(.unconfigured, detail: "Configure Supabase URL & publishable key."))
+            continuation.yield(.connectionState(.unconfigured, detail: "Configure Supabase URL & publishable key."))
             return
         }
         guard let keys = try? KeyDerivation.derive(from: masterSecret) else {
-            continuation?.yield(.connectionState(.unpaired, detail: "Invalid pairing secret."))
+            continuation.yield(.connectionState(.unpaired, detail: "Invalid pairing secret."))
             return
         }
 
         self.derivedKeys = keys
         await replayGuard.reset()
         peers.removeAll()
-        continuation?.yield(.connectionState(.connecting, detail: nil))
+        continuation.yield(.connectionState(.connecting, detail: nil))
 
         if eventLoopTask == nil {
             eventLoopTask = Task { [weak self] in
@@ -79,7 +79,7 @@ public actor SyncEngine {
         await client.stop()
         derivedKeys = nil
         peers.removeAll()
-        continuation?.yield(.connectionState(.unpaired, detail: nil))
+        continuation.yield(.connectionState(.unpaired, detail: nil))
     }
 
     public func sendPing(message: String = "Ping from \(Host.current().localizedName ?? "Mac")") async {
@@ -99,7 +99,7 @@ public actor SyncEngine {
                     forceNotify: forceNotify
                 )))
             } catch {
-                continuation?.yield(.statusError("Failed to send clipboard text: \(error.localizedDescription)"))
+                continuation.yield(.statusError("Failed to send clipboard text: \(error.localizedDescription)"))
             }
         } else {
             let tmp = FileManager.default.temporaryDirectory
@@ -116,7 +116,7 @@ public actor SyncEngine {
                 )
             } catch {
                 try? FileManager.default.removeItem(at: tmp)
-                continuation?.yield(.statusError("Failed to send large text: \(error.localizedDescription)"))
+                continuation.yield(.statusError("Failed to send large text: \(error.localizedDescription)"))
             }
         }
     }
@@ -142,7 +142,7 @@ public actor SyncEngine {
             maxBytes: preferences.maxTransferBytes
         )
 
-        continuation?.yield(.transferStarted(TransferRecord(
+        continuation.yield(.transferStarted(TransferRecord(
             id: spec.transferId,
             direction: .outgoing,
             kind: spec.kind,
@@ -165,12 +165,12 @@ public actor SyncEngine {
                     try await self.client.sendEncodableBroadcast(event: ProtocolConstants.eventChunk, value: chunk)
                 },
                 onProgress: { [weak self] id, bytes, total in
-                    self?.continuation?.yield(.transferProgress(id: id, bytes: bytes, total: total))
+                    self?.continuation.yield(.transferProgress(id: id, bytes: bytes, total: total))
                 }
             )
-            continuation?.yield(.outgoingCompleted(id: spec.transferId))
+            continuation.yield(.outgoingCompleted(id: spec.transferId))
         } catch {
-            continuation?.yield(.transferFailed(id: spec.transferId, reason: error.localizedDescription))
+            continuation.yield(.transferFailed(id: spec.transferId, reason: error.localizedDescription))
             throw error
         }
     }
@@ -197,18 +197,18 @@ public actor SyncEngine {
     private func handleRealtimeEvent(_ event: RealtimeEvent) async {
         switch event {
         case .connected:
-            continuation?.yield(.connectionState(.connecting, detail: nil))
+            continuation.yield(.connectionState(.connecting, detail: nil))
         case .joined:
-            continuation?.yield(.connectionState(.connected, detail: nil))
+            continuation.yield(.connectionState(.connected, detail: nil))
             try? await sendControl(.hello(HelloPayload(
                 deviceName: deviceName,
                 platform: "macos",
                 replyExpected: true
             )))
         case .disconnected(let reason):
-            continuation?.yield(.connectionState(.reconnecting, detail: reason))
+            continuation.yield(.connectionState(.reconnecting, detail: reason))
         case .error(let msg):
-            continuation?.yield(.statusError(msg))
+            continuation.yield(.statusError(msg))
         case .presenceChanged(let onlineKeys):
             guard let keys = derivedKeys else { return }
             let ownKey = keys.presenceKey(for: deviceId)
@@ -256,7 +256,7 @@ public actor SyncEngine {
                 isOnline: true
             )
             peers[envelope.sid] = peer
-            continuation?.yield(.peerUpdated(peer))
+            continuation.yield(.peerUpdated(peer))
             if hello.replyExpected {
                 try? await sendControl(.hello(HelloPayload(
                     deviceName: deviceName,
@@ -265,12 +265,12 @@ public actor SyncEngine {
                 )))
             }
         case .ping(let ping):
-            continuation?.yield(.pingReceived(from: senderName, message: ping.message))
+            continuation.yield(.pingReceived(from: senderName, message: ping.message))
             try? await sendControl(.pong(PongPayload(message: "Pong from \(deviceName)")))
         case .pong(let pong):
-            continuation?.yield(.pongReceived(from: senderName, message: pong.message))
+            continuation.yield(.pongReceived(from: senderName, message: pong.message))
         case .clipText(let clip):
-            continuation?.yield(.clipboardTextReceived(
+            continuation.yield(.clipboardTextReceived(
                 from: senderName,
                 text: clip.text,
                 hash: clip.hash,
@@ -279,7 +279,7 @@ public actor SyncEngine {
         case .transferInit(let initPayload):
             do {
                 _ = try await receiver.beginTransfer(initPayload, maxBytes: preferences.maxTransferBytes)
-                continuation?.yield(.transferStarted(TransferRecord(
+                continuation.yield(.transferStarted(TransferRecord(
                     id: initPayload.transferId,
                     direction: .incoming,
                     kind: initPayload.kind,
@@ -288,7 +288,7 @@ public actor SyncEngine {
                     totalBytes: initPayload.totalBytes
                 )))
             } catch {
-                continuation?.yield(.transferFailed(id: initPayload.transferId, reason: error.localizedDescription))
+                continuation.yield(.transferFailed(id: initPayload.transferId, reason: error.localizedDescription))
                 try? await sendControl(.transferCancel(TransferCancelPayload(
                     transferId: initPayload.transferId,
                     reason: error.localizedDescription
@@ -307,15 +307,15 @@ public actor SyncEngine {
                     try? await sendControl(.transferAck(ack))
                 }
                 if let completed = result.completed {
-                    continuation?.yield(.transferCompleted(completed, from: senderName))
+                    continuation.yield(.transferCompleted(completed, from: senderName))
                 }
             } catch {
-                continuation?.yield(.transferFailed(id: complete.transferId, reason: error.localizedDescription))
+                continuation.yield(.transferFailed(id: complete.transferId, reason: error.localizedDescription))
             }
         case .transferCancel(let cancel):
             await sender.handleCancel(cancel)
             await receiver.cancel(transferId: cancel.transferId)
-            continuation?.yield(.transferFailed(id: cancel.transferId, reason: cancel.reason))
+            continuation.yield(.transferFailed(id: cancel.transferId, reason: cancel.reason))
         }
     }
 
@@ -343,18 +343,18 @@ public actor SyncEngine {
             )
             switch result {
             case .progress(let id, let bytes, let total, let ack):
-                continuation?.yield(.transferProgress(id: id, bytes: bytes, total: total))
+                continuation.yield(.transferProgress(id: id, bytes: bytes, total: total))
                 if let ack {
                     try? await sendControl(.transferAck(ack))
                 }
             case .completed(let completed, let ack):
                 try? await sendControl(.transferAck(ack))
-                continuation?.yield(.transferCompleted(completed, from: senderName))
+                continuation.yield(.transferCompleted(completed, from: senderName))
             case .ignored:
                 break
             }
         } catch {
-            continuation?.yield(.transferFailed(id: frame.tid, reason: error.localizedDescription))
+            continuation.yield(.transferFailed(id: frame.tid, reason: error.localizedDescription))
         }
     }
 }

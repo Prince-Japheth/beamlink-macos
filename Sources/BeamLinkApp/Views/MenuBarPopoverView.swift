@@ -112,25 +112,43 @@ public struct MenuBarPopoverView: View {
             Button {
                 viewModel.sendClipboardNow()
             } label: {
-                HStack(spacing: 5) {
-                    IconsaxIcon("clipboard-export", size: 14)
+                HStack(spacing: 6) {
+                    IconsaxIcon("clipboard-export", size: 15)
                     Text("Send Clipboard")
+                        .font(.subheadline.weight(.medium))
                 }
                 .frame(maxWidth: .infinity)
+                .padding(.vertical, 7)
+                .background(Color.primary.opacity(0.09))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7)
+                        .stroke(Color.primary.opacity(0.14), lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .contentShape(RoundedRectangle(cornerRadius: 7))
             }
-            .controlSize(.small)
+            .buttonStyle(.plain)
             .help("Send current Mac clipboard to paired device")
 
             Button {
                 viewModel.pickAndSendFile()
             } label: {
-                HStack(spacing: 5) {
-                    IconsaxIcon("send-2", size: 14)
+                HStack(spacing: 6) {
+                    IconsaxIcon("send-2", size: 15)
                     Text("Send File")
+                        .font(.subheadline.weight(.medium))
                 }
                 .frame(maxWidth: .infinity)
+                .padding(.vertical, 7)
+                .background(Color.primary.opacity(0.09))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7)
+                        .stroke(Color.primary.opacity(0.14), lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .contentShape(RoundedRectangle(cornerRadius: 7))
             }
-            .controlSize(.small)
+            .buttonStyle(.plain)
             .help("Choose a file or media to send")
         }
     }

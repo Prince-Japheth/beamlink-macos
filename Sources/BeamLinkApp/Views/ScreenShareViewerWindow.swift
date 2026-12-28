@@ -2,7 +2,7 @@ import AppKit
 import BeamCore
 import BeamPlatform
 import SwiftUI
-import WebRTC
+@preconcurrency import WebRTC
 
 public struct ScreenShareViewerWindow: View {
     @ObservedObject var viewModel: AppViewModel
@@ -13,22 +13,55 @@ public struct ScreenShareViewerWindow: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 6) {
                 Circle()
                     .fill(viewModel.screenShareRole == .idle ? Color.gray : Color.green)
                     .frame(width: 8, height: 8)
-                Text(viewModel.screenShareStatus)
-                    .font(.subheadline.weight(.medium))
-                Spacer()
+                    .help(viewModel.screenShareStatus)
+                Text(compactStatus)
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(viewModel.screenShareStatus)
+
+                Spacer(minLength: 4)
+
                 if viewModel.screenShareRole == .viewing {
-                    Text("Click or drag to control Android")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Button {
+                        viewModel.sendRemoteControl(RemoteControlEvent(kind: "nav", key: "back"))
+                    } label: {
+                        Text("←")
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Android Back (or right-click)")
+
+                    Button {
+                        viewModel.sendRemoteControl(RemoteControlEvent(kind: "nav", key: "home"))
+                    } label: {
+                        IconsaxIcon("home-2", size: 13)
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Android Home")
+
+                    Button {
+                        viewModel.sendRemoteControl(RemoteControlEvent(kind: "nav", key: "recents"))
+                    } label: {
+                        Text("□")
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Android Recents")
                 }
+
                 Button {
                     viewModel.toggleRemoteAudioMute()
                 } label: {
                     Text(viewModel.isRemoteAudioMuted ? "Unmute" : "Mute")
+                        .font(.caption.weight(.medium))
                 }
                 .controlSize(.small)
                 .help(viewModel.isRemoteAudioMuted ? "Unmute device audio" : "Mute device audio")
@@ -39,8 +72,8 @@ public struct ScreenShareViewerWindow: View {
                 .controlSize(.small)
                 .help("Stop screen share session")
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 8)
+            .frame(height: 38)
             .background(Color(nsColor: .windowBackgroundColor))
 
             Divider()
@@ -56,56 +89,174 @@ public struct ScreenShareViewerWindow: View {
                     IconsaxIcon("monitor", size: 32)
                         .foregroundStyle(.secondary)
                     Text(viewModel.screenShareRole == .sharing
-                         ? "Sharing your Mac screen to Android (remote control active)"
+                         ? "Sharing your Mac screen to Android"
                          : "Waiting for remote video stream...")
                         .font(.callout)
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 16)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.black.opacity(0.92))
             }
         }
-        .frame(minWidth: 420, minHeight: 520)
+        .frame(minWidth: 260, minHeight: 420)
+    }
+
+    private var compactStatus: String {
+        switch viewModel.screenShareRole {
+        case .viewing: return "Live"
+        case .sharing: return "Sharing"
+        case .idle: return "Idle"
+        }
     }
 }
 
-private final class ControllableVideoContainer: NSView {
+private final class TouchOverlayView: NSView {
+    var onMouseDown: ((NSEvent) -> Void)?
+    var onMouseUp: ((NSEvent) -> Void)?
+    var onRightMouseUp: ((NSEvent) -> Void)?
+    var onScrollWheel: ((NSEvent) -> Void)?
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        return bounds.contains(convert(point, from: superview)) ? self : nil
+    }
+    override func mouseDown(with event: NSEvent) { onMouseDown?(event) }
+    override func mouseUp(with event: NSEvent) { onMouseUp?(event) }
+    override func rightMouseUp(with event: NSEvent) { onRightMouseUp?(event) }
+    override func scrollWheel(with event: NSEvent) { onScrollWheel?(event) }
+}
+
+private final class ControllableVideoContainer: NSView, RTCVideoViewDelegate {
     let videoView = RTCMTLNSVideoView()
+    private let touchOverlay = TouchOverlayView()
     var onControl: ((RemoteControlEvent) -> Void)?
     private var dragStart: CGPoint?
+    private var currentVideoSize: CGSize = .zero
+    private var lastResizedAspect: CGFloat?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        videoView.delegate = self
         videoView.translatesAutoresizingMaskIntoConstraints = false
+        touchOverlay.translatesAutoresizingMaskIntoConstraints = false
+
         addSubview(videoView)
+        addSubview(touchOverlay)
+
         NSLayoutConstraint.activate([
             videoView.leadingAnchor.constraint(equalTo: leadingAnchor),
             videoView.trailingAnchor.constraint(equalTo: trailingAnchor),
             videoView.topAnchor.constraint(equalTo: topAnchor),
-            videoView.bottomAnchor.constraint(equalTo: bottomAnchor)
+            videoView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            touchOverlay.leadingAnchor.constraint(equalTo: leadingAnchor),
+            touchOverlay.trailingAnchor.constraint(equalTo: trailingAnchor),
+            touchOverlay.topAnchor.constraint(equalTo: topAnchor),
+            touchOverlay.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
+
+        touchOverlay.onMouseDown = { [weak self] event in
+            self?.handleMouseDown(event)
+        }
+        touchOverlay.onMouseUp = { [weak self] event in
+            self?.handleMouseUp(event)
+        }
+        touchOverlay.onRightMouseUp = { [weak self] _ in
+            self?.onControl?(RemoteControlEvent(kind: "nav", key: "back"))
+        }
+        touchOverlay.onScrollWheel = { [weak self] event in
+            self?.handleScrollWheel(event)
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    private func normalizedPoint(for event: NSEvent) -> (Double, Double) {
+    nonisolated func videoView(_ videoView: RTCVideoRenderer, didChangeVideoSize size: CGSize) {
+        guard size.width > 10, size.height > 10 else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.currentVideoSize = size
+            let aspect = size.width / size.height
+            let shouldResize: Bool
+            if let prev = self.lastResizedAspect {
+                shouldResize = abs(prev - aspect) > 0.08
+            } else {
+                shouldResize = true
+            }
+            if shouldResize {
+                self.lastResizedAspect = aspect
+                self.resizeWindowToFit(aspect: aspect)
+            }
+        }
+    }
+
+    private func resizeWindowToFit(aspect: CGFloat) {
+        guard let window else { return }
+        let visible = (window.screen ?? NSScreen.main)?.visibleFrame
+        let screenW = visible?.width ?? 1440
+        let screenH = visible?.height ?? 900
+        let toolbarH: CGFloat = 39
+
+        let targetW: CGFloat
+        let targetH: CGFloat
+        if aspect < 1.0 {
+            let targetVideoH = min(screenH * 0.84, 740)
+            targetW = max(260, round(targetVideoH * aspect))
+            targetH = targetVideoH + toolbarH
+        } else {
+            let w = min(screenW * 0.72, 960)
+            let vh = max(260, round(w / aspect))
+            targetW = w
+            targetH = min(screenH * 0.84, vh + toolbarH)
+        }
+        window.setContentSize(NSSize(width: targetW, height: targetH))
+    }
+
+    private func videoRect(in bounds: CGRect) -> CGRect {
+        guard currentVideoSize.width > 10, currentVideoSize.height > 10,
+              bounds.width > 1, bounds.height > 1 else {
+            return bounds
+        }
+        let videoAspect = currentVideoSize.width / currentVideoSize.height
+        let viewAspect = bounds.width / bounds.height
+        if viewAspect > videoAspect {
+            let w = bounds.height * videoAspect
+            let x = (bounds.width - w) * 0.5
+            return CGRect(x: x, y: 0, width: w, height: bounds.height)
+        } else {
+            let h = bounds.width / videoAspect
+            let y = (bounds.height - h) * 0.5
+            return CGRect(x: 0, y: y, width: bounds.width, height: h)
+        }
+    }
+
+    private func normalizedPoint(for event: NSEvent) -> (Double, Double)? {
         let loc = convert(event.locationInWindow, from: nil)
-        let w = max(1.0, bounds.width)
-        let h = max(1.0, bounds.height)
-        let nx = max(0.0, min(1.0, loc.x / w))
-        let ny = max(0.0, min(1.0, 1.0 - (loc.y / h)))
+        let rect = videoRect(in: bounds)
+        guard rect.width > 1, rect.height > 1, rect.contains(loc) else {
+            return nil
+        }
+        let nx = max(0.0, min(1.0, (loc.x - rect.minX) / rect.width))
+        let ny = max(0.0, min(1.0, 1.0 - ((loc.y - rect.minY) / rect.height)))
         return (nx, ny)
     }
 
-    override func mouseDown(with event: NSEvent) {
-        let (nx, ny) = normalizedPoint(for: event)
+    private func handleMouseDown(_ event: NSEvent) {
+        guard let (nx, ny) = normalizedPoint(for: event) else {
+            dragStart = nil
+            return
+        }
         dragStart = CGPoint(x: nx, y: ny)
     }
 
-    override func mouseUp(with event: NSEvent) {
-        let (x2, y2) = normalizedPoint(for: event)
+    private func handleMouseUp(_ event: NSEvent) {
         guard let start = dragStart else { return }
         dragStart = nil
+        let rect = videoRect(in: bounds)
+        let loc = convert(event.locationInWindow, from: nil)
+        let x2 = max(0.0, min(1.0, (loc.x - rect.minX) / max(1.0, rect.width)))
+        let y2 = max(0.0, min(1.0, 1.0 - ((loc.y - rect.minY) / max(1.0, rect.height))))
         let dist = hypot(x2 - start.x, y2 - start.y)
         if dist < 0.015 {
             onControl?(RemoteControlEvent(kind: "tap", x: x2, y: y2))
@@ -114,8 +265,8 @@ private final class ControllableVideoContainer: NSView {
         }
     }
 
-    override func scrollWheel(with event: NSEvent) {
-        let (nx, ny) = normalizedPoint(for: event)
+    private func handleScrollWheel(_ event: NSEvent) {
+        guard let (nx, ny) = normalizedPoint(for: event) else { return }
         let dy = event.scrollingDeltaY > 0 ? 0.18 : -0.18
         onControl?(RemoteControlEvent(
             kind: "swipe",
@@ -149,6 +300,7 @@ private struct InteractiveRTCVideoView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ nsView: ControllableVideoContainer, coordinator: Coordinator) {
+        nsView.videoView.delegate = nil
         coordinator.currentTrack?.remove(nsView.videoView)
         coordinator.currentTrack = nil
     }

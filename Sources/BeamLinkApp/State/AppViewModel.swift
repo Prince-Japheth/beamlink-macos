@@ -405,8 +405,9 @@ public final class AppViewModel: ObservableObject {
         screenShare.onControlEvent = { [weak self] event in
             MacInputInjector.handle(event)
             if event.kind == "tap" {
-                DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + 0.15) { [weak self] in
                     guard MacInputInjector.isFocusedElementTextInput() else { return }
+                    Self.logger.info("Focused Mac element is text input; requesting Android keyboard.")
                     self?.screenShare.sendControlEvent(RemoteControlEvent(kind: "ime", text: "show"))
                 }
             }
@@ -485,6 +486,13 @@ public final class AppViewModel: ObservableObject {
 
     public func sendRemoteControl(_ event: RemoteControlEvent) {
         screenShare.sendControlEvent(event)
+    }
+
+    /// Sends a mouse/keyboard/media/nav command to Android over encrypted LAN/relay (no screen share required).
+    public func sendRemoteCommand(_ event: RemoteControlEvent) {
+        Task {
+            await engine.sendRemoteControl(event)
+        }
     }
 
     public func stopScreenShare() {
@@ -643,6 +651,8 @@ public final class AppViewModel: ObservableObject {
         case .screenShareRequested(let from, let req):
             lastFeedback = "\(from) requested your Mac screen."
             startScreenShare(withAudio: req.withAudio)
+        case .remoteControlReceived(_, let event):
+            MacInputInjector.handle(event)
         case .transferFailed(let id, let reason):
             lastNotifiedProgress.removeValue(forKey: id)
             let failedName = activeTransfers.first(where: { $0.id == id })?.fileName ?? "Transfer"

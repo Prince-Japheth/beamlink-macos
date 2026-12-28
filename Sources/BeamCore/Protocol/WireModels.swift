@@ -108,6 +108,15 @@ public struct ClipTextPayload: Codable, Sendable, Equatable {
     }
 }
 
+public struct ClipRequestPayload: Codable, Sendable, Equatable {
+    public var type: String = "clip_request"
+    public let requestId: String
+
+    public init(requestId: String = UUID().uuidString.lowercased()) {
+        self.requestId = requestId
+    }
+}
+
 public struct TransferInitPayload: Codable, Sendable, Equatable {
     public var type: String = "transfer_init"
     public let transferId: String
@@ -285,6 +294,7 @@ public enum ControlMessage: Sendable, Equatable {
     case ping(PingPayload)
     case pong(PongPayload)
     case clipText(ClipTextPayload)
+    case clipRequest(ClipRequestPayload)
     case transferInit(TransferInitPayload)
     case transferAck(TransferAckPayload)
     case transferComplete(TransferCompletePayload)
@@ -306,6 +316,7 @@ public enum ControlMessage: Sendable, Equatable {
         case .ping(let p): return try encoder.encode(p)
         case .pong(let p): return try encoder.encode(p)
         case .clipText(let p): return try encoder.encode(p)
+        case .clipRequest(let p): return try encoder.encode(p)
         case .transferInit(let p): return try encoder.encode(p)
         case .transferAck(let p): return try encoder.encode(p)
         case .transferComplete(let p): return try encoder.encode(p)
@@ -326,6 +337,7 @@ public enum ControlMessage: Sendable, Equatable {
         case "ping": return .ping(try decoder.decode(PingPayload.self, from: data))
         case "pong": return .pong(try decoder.decode(PongPayload.self, from: data))
         case "clip_text": return .clipText(try decoder.decode(ClipTextPayload.self, from: data))
+        case "clip_request": return .clipRequest(try decoder.decode(ClipRequestPayload.self, from: data))
         case "transfer_init": return .transferInit(try decoder.decode(TransferInitPayload.self, from: data))
         case "transfer_ack": return .transferAck(try decoder.decode(TransferAckPayload.self, from: data))
         case "transfer_complete": return .transferComplete(try decoder.decode(TransferCompletePayload.self, from: data))

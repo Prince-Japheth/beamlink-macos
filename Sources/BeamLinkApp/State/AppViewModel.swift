@@ -624,25 +624,11 @@ public final class AppViewModel: ObservableObject {
                 progress: 0
             )
             lastNotifiedProgress[record.id] = (Date(), 0)
-        case .transferProgress(let id, let bytes, let total):
+        case .transferProgress(let id, let bytes, _):
+            // Update in-popover progress bar only — macOS re-banners every UNNotificationRequest update,
+            // so posting progress notifications repeatedly spams the user during large transfers.
             if let idx = activeTransfers.firstIndex(where: { $0.id == id }) {
                 activeTransfers[idx].transferredBytes = bytes
-                let item = activeTransfers[idx]
-                let denom = total > 0 ? total : item.totalBytes
-                let fraction = denom > 0 ? min(1.0, max(0.0, Double(bytes) / Double(denom))) : 0
-                let pct = Int((fraction * 100.0).rounded())
-                let prev = lastNotifiedProgress[id]
-                let now = Date()
-                if prev == nil || now.timeIntervalSince(prev!.time) >= 0.5 || abs(pct - prev!.pct) >= 5 || bytes >= denom {
-                    let verb = item.direction == .outgoing ? "Sending" : "Receiving"
-                    notifications.showTransferProgress(
-                        id: id,
-                        title: "\(verb) \(item.fileName)",
-                        body: "\(formatBytes(bytes)) / \(formatBytes(denom))",
-                        progress: fraction
-                    )
-                    lastNotifiedProgress[id] = (now, pct)
-                }
             }
         case .transferCompleted(let completed, let from):
             activeTransfers.removeAll { $0.id == completed.transferId }

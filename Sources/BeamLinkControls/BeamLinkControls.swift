@@ -8,17 +8,8 @@ private enum BeamLinkControlBridge {
     static let notificationName = Notification.Name("com.beamlink.macos.control")
 
     static func trigger(action: String) {
-        DistributedNotificationCenter.default().postNotificationName(
-            notificationName,
-            object: nil,
-            userInfo: ["action": action],
-            deliverImmediately: true
-        )
         if let url = URL(string: "beamlink://\(action)") {
-            let running = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.beamlink.macos").isEmpty
-            if !running {
-                NSWorkspace.shared.open(url)
-            }
+            NSWorkspace.shared.open(url)
         }
     }
 }

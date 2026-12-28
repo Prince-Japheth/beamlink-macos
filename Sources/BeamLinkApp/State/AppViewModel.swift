@@ -30,6 +30,7 @@ public final class AppViewModel: ObservableObject {
     @Published public var shouldOpenScreenShareWindow: Bool = false
     @Published public var lastFeedback: String?
 
+    public var onOpenPanelRequested: (() -> Void)?
     private let keychain = KeychainStore()
     private let notifications = NotificationManager()
     private let screenShare = WebRTCScreenShareManager()
@@ -100,6 +101,11 @@ public final class AppViewModel: ObservableObject {
             Task { @MainActor [weak self] in
                 self?.isRinging = false
                 self?.lastFeedback = "Ringing stopped."
+            }
+        }
+        notifications.onOpenPanelRequested = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.onOpenPanelRequested?()
             }
         }
         notifications.requestAuthorizationIfPossible()
@@ -678,7 +684,8 @@ public final class AppViewModel: ObservableObject {
                 id: completed.transferId,
                 title: "Received from \(from)",
                 body: "\(completed.fileName) (\(formatBytes(completed.totalBytes)))",
-                sound: false
+                sound: false,
+                filePath: completed.fileURL.path
             )
         case .outgoingCompleted(let id):
             lastNotifiedProgress.removeValue(forKey: id)

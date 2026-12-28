@@ -1,5 +1,5 @@
 import Foundation
-import KDECore
+import BeamCore
 
 public enum SyncEvent: Sendable {
     case connectionState(ConnectionState, detail: String?)
@@ -103,7 +103,7 @@ public actor SyncEngine {
             }
         } else {
             let tmp = FileManager.default.temporaryDirectory
-                .appendingPathComponent("kdeonline-text-\(UUID().uuidString).txt")
+                .appendingPathComponent("beamlink-text-\(UUID().uuidString).txt")
             do {
                 try data.write(to: tmp, options: .atomic)
                 try await sendFile(

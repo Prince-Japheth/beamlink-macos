@@ -179,7 +179,21 @@ public final class AppViewModel: ObservableObject {
         panel.canChooseFiles = true
         panel.allowedContentTypes = [.item]
         guard panel.runModal() == .OK else { return }
-        for url in panel.urls {
+        sendFiles(panel.urls)
+    }
+
+    public func sendFiles(_ urls: [URL]) {
+        let files = urls.filter { url in
+            guard url.isFileURL else { return false }
+            let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            return !isDir
+        }
+        guard !files.isEmpty else {
+            lastFeedback = "No sendable files selected."
+            return
+        }
+        lastFeedback = files.count == 1 ? "Sending \(files[0].lastPathComponent)..." : "Sending \(files.count) files..."
+        for (index, url) in files.enumerated() {
             Task {
                 let mime = MimeTypeHelper.mimeType(for: url)
                 let kind: TransferKind = mime.hasPrefix("image/") || mime.hasPrefix("video/") ? .shareMedia : .shareFile
@@ -188,13 +202,36 @@ public final class AppViewModel: ObservableObject {
                         fileURL: url,
                         kind: kind,
                         mimeType: mime,
-                        putInClipboard: false
+                        putInClipboard: index == 0
                     )
                 } catch {
                     lastFeedback = "Send failed: \(error.localizedDescription)"
                 }
             }
         }
+    }
+
+    public func sendText(_ text: String) {
+        guard !text.isEmpty else { return }
+        Task {
+            await engine.sendClipboardText(text, forceNotify: true)
+            lastFeedback = "Sent text to Android."
+        }
+    }
+
+    public func makeServicesProvider() -> FinderServicesProvider {
+        FinderServicesProvider(
+            onSendFiles: { [weak self] urls in
+                Task { @MainActor [weak self] in
+                    self?.sendFiles(urls)
+                }
+            },
+            onSendText: { [weak self] text in
+                Task { @MainActor [weak self] in
+                    self?.sendText(text)
+                }
+            }
+        )
     }
 
     public func cancelTransfer(_ record: TransferRecord) {

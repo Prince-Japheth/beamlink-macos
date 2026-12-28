@@ -1,0 +1,19 @@
+# SwiftPM & Xcode
+.build/
+.swiftpm/
+*.xcodeproj
+build/
+dist/
+*.app/
+*.xcuserdata
+*.xcuserstate
+
+# Local Secrets (NEVER commit)
+Config/supabase.local.json
+*.local.json
+.env
+.env.*
+
+# macOS
+.DS_Store
+*.log

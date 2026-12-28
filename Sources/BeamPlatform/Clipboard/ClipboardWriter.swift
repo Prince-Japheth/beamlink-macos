@@ -1,6 +1,6 @@
 import AppKit
 import Foundation
-import KDECore
+import BeamCore
 
 @MainActor
 public final class ClipboardWriter {

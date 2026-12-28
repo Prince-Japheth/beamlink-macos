@@ -1,3 +1,4 @@
+import BeamCore
 import BeamPlatform
 import SwiftUI
 
@@ -61,11 +62,45 @@ public struct SettingsView: View {
             }
 
             Section("Appearance") {
-                Toggle("Liquid Glass popover", isOn: Binding(
-                    get: { viewModel.preferences.liquidGlassEnabled },
-                    set: { viewModel.preferences.liquidGlassEnabled = $0; viewModel.savePreferences() }
-                ))
-                Text("Uses macOS native Liquid Glass in the menu bar popover. Turn off for a solid classic background.")
+                Picker("Liquid Glass style", selection: Binding(
+                    get: { viewModel.preferences.liquidGlassStyle },
+                    set: { newStyle in
+                        viewModel.preferences.liquidGlassStyle = newStyle
+                        viewModel.preferences.liquidGlassEnabled = newStyle != .off
+                        viewModel.savePreferences()
+                    }
+                )) {
+                    ForEach(LiquidGlassStyle.allCases, id: \.self) { style in
+                        Text(style.displayName).tag(style)
+                    }
+                }
+
+                if viewModel.preferences.liquidGlassStyle != .off {
+                    Toggle("Floating Control Center modules", isOn: Binding(
+                        get: { viewModel.preferences.liquidGlassModularLayout },
+                        set: {
+                            viewModel.preferences.liquidGlassModularLayout = $0
+                            viewModel.savePreferences()
+                        }
+                    ))
+
+                    LabeledContent("Glass tint (\(Int((viewModel.preferences.liquidGlassTintOpacity * 100).rounded()))%)") {
+                        Slider(
+                            value: Binding(
+                                get: { viewModel.preferences.liquidGlassTintOpacity },
+                                set: {
+                                    viewModel.preferences.liquidGlassTintOpacity = $0
+                                    viewModel.savePreferences()
+                                }
+                            ),
+                            in: 0.0...0.35,
+                            step: 0.05
+                        )
+                        .frame(maxWidth: 200)
+                    }
+                }
+
+                Text("Native macOS Liquid Glass requires macOS 26 or later (falls back to frosted material on older macOS).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

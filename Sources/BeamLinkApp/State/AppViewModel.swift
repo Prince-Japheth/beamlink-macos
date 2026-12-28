@@ -213,6 +213,17 @@ public final class AppViewModel: ObservableObject {
         Task { await sendSnapshot(snapshot, forceNotify: true) }
     }
 
+    public func requestPhoneClipboard() {
+        guard !peers.isEmpty else {
+            lastFeedback = "Connect your Android device first."
+            return
+        }
+        Task {
+            await engine.sendClipboardRequest()
+            lastFeedback = "Requested latest clipboard from Android..."
+        }
+    }
+
     public func pickAndSendFile() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
@@ -549,6 +560,13 @@ public final class AppViewModel: ObservableObject {
                 if forceNotify {
                     notifications.notify(title: "Clipboard from \(from)", body: preview, sound: false)
                 }
+            }
+        case .clipboardRequested(let from):
+            if let snapshot = clipboardMonitor.captureCurrentSnapshot(respectAutoSyncFlags: false) {
+                lastFeedback = "Sending Mac clipboard to \(from)..."
+                Task { await sendSnapshot(snapshot, forceNotify: true) }
+            } else {
+                lastFeedback = "\(from) requested clipboard, but Mac clipboard is empty."
             }
         case .transferStarted(let record):
             activeTransfers.removeAll { $0.id == record.id }

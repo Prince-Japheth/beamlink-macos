@@ -1,6 +1,6 @@
 import Foundation
-import KDECore
-import KDERealtime
+import BeamCore
+import BeamRealtime
 import XCTest
 
 final class ChunkStreamTests: XCTestCase {

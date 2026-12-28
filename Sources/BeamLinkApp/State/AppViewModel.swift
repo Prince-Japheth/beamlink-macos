@@ -395,7 +395,10 @@ public final class AppViewModel: ObservableObject {
             lastFeedback = "Connect your Android device first to share screen."
             return
         }
-        _ = MacInputInjector.ensureAccessibilityPermission(prompt: true)
+        let hasControlPermission = MacInputInjector.ensureAccessibilityPermission(prompt: false)
+        if !hasControlPermission {
+            lastFeedback = "Screen share starting (grant Accessibility once to enable remote control)."
+        }
         let ice = currentIceConfig()
         Task {
             do {

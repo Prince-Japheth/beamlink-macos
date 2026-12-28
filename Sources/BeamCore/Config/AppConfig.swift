@@ -63,8 +63,8 @@ public enum LiquidGlassStyle: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .clear: return "Clear (Control Center)"
-        case .regular: return "Regular"
+        case .clear: return "Clear (Transparent)"
+        case .regular: return "Regular (Auto Adaptive)"
         case .off: return "Off (Classic Solid)"
         }
     }
@@ -95,7 +95,7 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
         maxTransferMB: Int = 250,
         downloadsFolderPath: String = SyncPreferences.defaultDownloadsPath,
         liquidGlassEnabled: Bool = true,
-        liquidGlassStyle: LiquidGlassStyle = .clear,
+        liquidGlassStyle: LiquidGlassStyle = .regular,
         liquidGlassModularLayout: Bool = false,
         liquidGlassTintOpacity: Double = 0.0,
         turnUrl: String = "",
@@ -132,7 +132,7 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
             liquidGlassStyle = decodedStyle
             liquidGlassEnabled = decodedStyle != .off
         } else {
-            liquidGlassStyle = decodedEnabled ? .clear : .off
+            liquidGlassStyle = decodedEnabled ? .regular : .off
             liquidGlassEnabled = decodedEnabled
         }
         liquidGlassModularLayout = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassModularLayout) ?? false

@@ -1,4 +1,5 @@
 import BeamCore
+import BeamPlatform
 import SwiftUI
 
 public struct TransferListView: View {
@@ -24,7 +25,7 @@ public struct TransferListView: View {
                             Button {
                                 viewModel.cancelTransfer(item)
                             } label: {
-                                Image(systemName: "xmark.circle.fill")
+                                IconsaxIcon("close-circle", size: 14)
                                     .foregroundStyle(.secondary)
                             }
                             .buttonStyle(.borderless)
@@ -41,8 +42,7 @@ public struct TransferListView: View {
                     .foregroundStyle(.secondary)
                 ForEach(viewModel.recentTransfers.prefix(5)) { item in
                     HStack(spacing: 6) {
-                        Image(systemName: item.direction == .incoming ? "arrow.down.circle" : "arrow.up.circle")
-                            .font(.caption)
+                        IconsaxIcon(item.direction == .incoming ? "arrow-down" : "arrow-up", size: 13)
                             .foregroundStyle(.secondary)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(item.fileName)
@@ -59,7 +59,7 @@ public struct TransferListView: View {
                         Button {
                             viewModel.recopyTransfer(item)
                         } label: {
-                            Image(systemName: "doc.on.doc")
+                            IconsaxIcon("copy", size: 13)
                         }
                         .buttonStyle(.borderless)
                         .help("Copy again")
@@ -67,7 +67,7 @@ public struct TransferListView: View {
                             Button {
                                 viewModel.revealInFinder(path)
                             } label: {
-                                Image(systemName: "folder")
+                                IconsaxIcon("folder-open", size: 13)
                             }
                             .buttonStyle(.borderless)
                             .help("Reveal in Finder")

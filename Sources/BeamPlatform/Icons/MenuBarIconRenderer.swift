@@ -1,5 +1,5 @@
 import AppKit
-import KDECore
+import BeamCore
 
 /// Renders a crisp, monochrome template NSImage (18x18 pt) for the macOS menu bar.
 /// Depicts a laptop and smartphone bridged by a subtle wireless link arc — never a checkmark circle.

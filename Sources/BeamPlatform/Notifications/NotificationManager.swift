@@ -128,7 +128,7 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = "\(bar) \(pct)% • \(body)"
-        content.interruptionLevel = .passive
+        content.interruptionLevel = .active
 
         let req = UNNotificationRequest(
             identifier: "transfer-\(id)",

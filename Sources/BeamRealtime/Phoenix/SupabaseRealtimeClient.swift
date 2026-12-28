@@ -1,5 +1,5 @@
 import Foundation
-import KDECore
+import BeamCore
 import Network
 
 public enum RealtimeEvent: Sendable {
@@ -21,7 +21,7 @@ public actor SupabaseRealtimeClient {
     private var heartbeatTask: Task<Void, Never>?
     private var reconnectTask: Task<Void, Never>?
     private var pathMonitor: NWPathMonitor?
-    private let pathQueue = DispatchQueue(label: "com.kdeonline.pathmonitor")
+    private let pathQueue = DispatchQueue(label: "com.beamlink.pathmonitor")
 
     private var refCounter: Int = 0
     private var shouldRun = false

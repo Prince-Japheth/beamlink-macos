@@ -1,6 +1,6 @@
 import AppKit
 import Foundation
-import KDECore
+import BeamCore
 
 public enum ClipboardSnapshot: Sendable {
     case text(String, hash: String)
@@ -148,7 +148,7 @@ public final class ClipboardMonitor {
 
     private func writeTempImage(pngData: Data) -> ClipboardSnapshot? {
         let hash = pngData.sha256Hex
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("KDEOnlineOutbound", isDirectory: true)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("BeamLinkOutbound", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let name = "clipboard-\(Int(Date().timeIntervalSince1970)).png"
         let url = dir.appendingPathComponent("\(UUID().uuidString)-\(name)")

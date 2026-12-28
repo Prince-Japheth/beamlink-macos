@@ -18,11 +18,12 @@ final class CryptoInteropTests: XCTestCase {
         print("VECTOR_PRESENCE=\(keys.presenceKey(for: "device-a"))")
         print("VECTOR_CODE=\(PairingCode.encode(secret))")
 
-        XCTAssertTrue(keys.channelTopic.hasPrefix("kdeonline-v1-"))
-        XCTAssertEqual(keys.channelTopic.count, "kdeonline-v1-".count + 32)
-        XCTAssertEqual(keys.encryptionKeyBytes.count, 32)
-        XCTAssertEqual(keys.authKeyBytes.count, 32)
-        XCTAssertEqual(keys.fingerprint.count, 8)
+        XCTAssertEqual(keys.channelTopic, "kdeonline-v1-69f350cc8c5abe4d27743166e01f834d")
+        XCTAssertEqual(keys.encryptionKeyBytes.hexString, "17b70284d57d9b529ae720568206b4c704c59ab6e7d3b30c44217cf40de3e6dc")
+        XCTAssertEqual(keys.authKeyBytes.hexString, "f416b305de59b596863af43ff19236f5970c394f0fab4bc6c7f17f7ddeb71344")
+        XCTAssertEqual(keys.fingerprint, "630DCD29")
+        XCTAssertEqual(keys.presenceKey(for: "device-a"), "92ba41481535711596c67a96")
+        XCTAssertEqual(PairingCode.encode(secret), "KDE1-AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8")
         XCTAssertEqual(try PairingCode.decode(PairingCode.encode(secret)), secret)
     }
 

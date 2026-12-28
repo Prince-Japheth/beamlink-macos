@@ -33,7 +33,7 @@ public enum PathSanitizer {
         while cleaned.contains("..") {
             cleaned = cleaned.replacingOccurrences(of: "..", with: "_")
         }
-        cleaned = cleaned.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        cleaned = cleaned.trimmingCharacters(in: CharacterSet(charactersIn: "._ "))
 
         if cleaned.isEmpty {
             return fallback

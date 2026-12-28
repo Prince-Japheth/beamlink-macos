@@ -64,6 +64,9 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
     public var maxAutoSyncMB: Int
     public var maxTransferMB: Int
     public var downloadsFolderPath: String
+    public var turnUrl: String
+    public var turnUsername: String
+    public var turnPassword: String
 
     public init(
         autoSyncEnabled: Bool = true,
@@ -72,7 +75,10 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
         syncFiles: Bool = true,
         maxAutoSyncMB: Int = 25,
         maxTransferMB: Int = 250,
-        downloadsFolderPath: String = SyncPreferences.defaultDownloadsPath
+        downloadsFolderPath: String = SyncPreferences.defaultDownloadsPath,
+        turnUrl: String = "",
+        turnUsername: String = "",
+        turnPassword: String = ""
     ) {
         self.autoSyncEnabled = autoSyncEnabled
         self.syncText = syncText
@@ -81,6 +87,23 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
         self.maxAutoSyncMB = maxAutoSyncMB
         self.maxTransferMB = maxTransferMB
         self.downloadsFolderPath = downloadsFolderPath
+        self.turnUrl = turnUrl
+        self.turnUsername = turnUsername
+        self.turnPassword = turnPassword
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        autoSyncEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoSyncEnabled) ?? true
+        syncText = try c.decodeIfPresent(Bool.self, forKey: .syncText) ?? true
+        syncImages = try c.decodeIfPresent(Bool.self, forKey: .syncImages) ?? true
+        syncFiles = try c.decodeIfPresent(Bool.self, forKey: .syncFiles) ?? true
+        maxAutoSyncMB = try c.decodeIfPresent(Int.self, forKey: .maxAutoSyncMB) ?? 25
+        maxTransferMB = try c.decodeIfPresent(Int.self, forKey: .maxTransferMB) ?? 250
+        downloadsFolderPath = try c.decodeIfPresent(String.self, forKey: .downloadsFolderPath) ?? Self.defaultDownloadsPath
+        turnUrl = try c.decodeIfPresent(String.self, forKey: .turnUrl) ?? ""
+        turnUsername = try c.decodeIfPresent(String.self, forKey: .turnUsername) ?? ""
+        turnPassword = try c.decodeIfPresent(String.self, forKey: .turnPassword) ?? ""
     }
 
     public var maxAutoSyncBytes: Int64 { Int64(max(1, maxAutoSyncMB)) * 1_048_576 }

@@ -156,6 +156,7 @@ public struct PairingView: View {
         }
         switch viewModel.connectionState {
         case .connected: return "Connected to relay • Waiting for Android"
+        case .local: return "Connected locally • Direct LAN (No Internet)"
         case .connecting, .reconnecting: return viewModel.connectionState.rawValue
         case .unconfigured: return "Supabase not configured"
         case .unpaired: return "Not paired"
@@ -167,6 +168,7 @@ public struct PairingView: View {
         if !viewModel.peers.isEmpty { return .green }
         switch viewModel.connectionState {
         case .connected: return .orange
+        case .local: return .green
         case .connecting, .reconnecting: return .yellow
         case .unconfigured, .unpaired, .error: return .red
         }

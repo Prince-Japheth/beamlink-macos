@@ -38,7 +38,7 @@ public enum MenuBarIconRenderer {
 
             // 3. Bridge status indicator between laptop & phone
             switch state {
-            case .connected where hasPeers:
+            case .connected where hasPeers, .local:
                 // Solid dual link arc + active peer dot inside laptop screen
                 let arc = NSBezierPath()
                 arc.move(to: NSPoint(x: 11.4, y: 14.0))

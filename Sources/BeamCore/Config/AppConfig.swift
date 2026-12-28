@@ -40,7 +40,7 @@ public struct SupabaseConfig: Codable, Sendable, Equatable {
             URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
                 .appendingPathComponent("Config/supabase.local.json"),
             FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-                .appendingPathComponent("KDEOnline/config.json")
+                .appendingPathComponent("BeamLink/config.json")
         ].compactMap { $0 }
 
         let decoder = JSONDecoder()
@@ -89,20 +89,20 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
     public static var defaultDownloadsPath: String {
         let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
-        return downloads.appendingPathComponent("KDE-Online", isDirectory: true).path
+        return downloads.appendingPathComponent("BeamLink", isDirectory: true).path
     }
 }
 
 public enum ProtocolConstants {
     public static let appVersion = "1.0.0"
     public static let protocolVersion = 1
-    public static let pairingPrefix = "KDE1-"
-    public static let hkdfSalt = "kde-online-v1-salt"
-    public static let topicInfo = "kdeonline/v1/channel-topic"
-    public static let aeadKeyInfo = "kdeonline/v1/aead-key"
-    public static let macKeyInfo = "kdeonline/v1/mac-key"
-    public static let eventMessage = "kde_msg"
-    public static let eventChunk = "kde_chunk"
+    public static let pairingPrefix = "BL1-"
+    public static let hkdfSalt = "beamlink-v1-salt"
+    public static let topicInfo = "beamlink/v1/channel-topic"
+    public static let aeadKeyInfo = "beamlink/v1/aead-key"
+    public static let macKeyInfo = "beamlink/v1/mac-key"
+    public static let eventMessage = "bl_msg"
+    public static let eventChunk = "bl_chunk"
     public static let inlineTextLimitBytes = 110_000
     public static let chunkSizeBytes = 98_304 // 96 KB raw -> ~131 KB JSON frame
     public static let chunkPaceMilliseconds: UInt64 = 30

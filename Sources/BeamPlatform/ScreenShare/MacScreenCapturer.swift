@@ -17,6 +17,7 @@ public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate
     private let audioQueue = DispatchQueue(label: "com.beamlink.screenshare.audio")
     private var stream: SCStream?
     private var silentPacketStreak = 0
+    private var capturedFrameCount = 0
     private let onVideoFrame: @Sendable (RTCVideoFrame) -> Void
     private let onAudioPcm: @Sendable (Data) -> Void
     private let onStopped: @Sendable (String?) -> Void
@@ -31,8 +32,9 @@ public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate
         self.onStopped = onStopped
     }
 
-    public func start(maxWidth: Int = 2560, fps: Int = 30, captureAudio: Bool = true) async throws {
+    public func start(maxWidth: Int = 1920, fps: Int = 30, captureAudio: Bool = true) async throws {
         silentPacketStreak = 0
+        capturedFrameCount = 0
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first else {
             throw NSError(
@@ -105,6 +107,12 @@ public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate
                 let timeStampNs = Int64(CMTimeGetSeconds(pts) * 1_000_000_000.0)
                 let rtcBuffer = RTCCVPixelBuffer(pixelBuffer: pixelBuffer)
                 let frame = RTCVideoFrame(buffer: rtcBuffer, rotation: ._0, timeStampNs: timeStampNs)
+                capturedFrameCount += 1
+                if capturedFrameCount == 1 || capturedFrameCount % 150 == 0 {
+                    let w = CVPixelBufferGetWidth(pixelBuffer)
+                    let h = CVPixelBufferGetHeight(pixelBuffer)
+                    Self.logger.info("Captured frame #\(self.capturedFrameCount, privacy: .public) (\(w, privacy: .public)x\(h, privacy: .public))")
+                }
                 onVideoFrame(frame)
             case .audio:
                 guard let (pcmData, maxAbs) = Self.extractInt16MonoPcm(from: sampleBuffer), !pcmData.isEmpty else { return }

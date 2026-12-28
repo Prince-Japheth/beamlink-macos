@@ -277,6 +277,7 @@ public struct MenuBarPopoverView: View {
     private var statusColor: Color {
         switch viewModel.connectionState {
         case .connected: return viewModel.peers.isEmpty ? .orange : .green
+        case .local: return .green
         case .connecting, .reconnecting: return .yellow
         case .unconfigured, .unpaired, .error: return .red
         }

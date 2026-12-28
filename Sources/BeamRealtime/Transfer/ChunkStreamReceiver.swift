@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import KDECore
+import BeamCore
 
 public struct CompletedIncomingTransfer: Sendable {
     public let transferId: String
@@ -33,7 +33,7 @@ public actor ChunkStreamReceiver {
 
     public init(stagingDirectory: URL? = nil) {
         self.stagingDirectory = stagingDirectory ?? FileManager.default.temporaryDirectory
-            .appendingPathComponent("KDEOnlineIncoming", isDirectory: true)
+            .appendingPathComponent("BeamLinkIncoming", isDirectory: true)
         try? FileManager.default.createDirectory(at: self.stagingDirectory, withIntermediateDirectories: true)
     }
 

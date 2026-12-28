@@ -8,9 +8,11 @@ public struct ScreenShareViewerWindow: View {
     @ObservedObject var viewModel: AppViewModel
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var toggleOrientationToken = 0
+    public var onDismiss: (() -> Void)?
 
-    public init(viewModel: AppViewModel) {
+    public init(viewModel: AppViewModel, onDismiss: (() -> Void)? = nil) {
         self.viewModel = viewModel
+        self.onDismiss = onDismiss
     }
 
     public var body: some View {
@@ -78,7 +80,7 @@ public struct ScreenShareViewerWindow: View {
 
                 Button("Stop", role: .destructive) {
                     viewModel.stopScreenShare()
-                    dismissWindow(id: "screen-share")
+                    closeViewer()
                 }
                 .controlSize(.small)
                 .help("Stop screen share session")
@@ -117,8 +119,16 @@ public struct ScreenShareViewerWindow: View {
         .frame(minWidth: 260, minHeight: 320)
         .onChange(of: viewModel.screenShareRole) { oldRole, newRole in
             if oldRole != .idle && newRole == .idle {
-                dismissWindow(id: "screen-share")
+                closeViewer()
             }
+        }
+    }
+
+    private func closeViewer() {
+        if let onDismiss {
+            onDismiss()
+        } else {
+            dismissWindow(id: "screen-share")
         }
     }
 

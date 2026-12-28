@@ -147,11 +147,11 @@ public struct MenuBarPopoverView: View {
                     .padding(.vertical, 7)
                     .background(Color.primary.opacity(0.09))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 7)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .stroke(Color.primary.opacity(0.14), lineWidth: 1)
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
-                    .contentShape(RoundedRectangle(cornerRadius: 7))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .help("Send current Mac clipboard to paired device")
@@ -168,11 +168,11 @@ public struct MenuBarPopoverView: View {
                     .padding(.vertical, 7)
                     .background(Color.primary.opacity(0.09))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 7)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .stroke(Color.primary.opacity(0.14), lineWidth: 1)
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
-                    .contentShape(RoundedRectangle(cornerRadius: 7))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .help("Pull the latest clipboard item from your Android phone")
@@ -190,11 +190,11 @@ public struct MenuBarPopoverView: View {
                 .padding(.vertical, 7)
                 .background(Color.primary.opacity(0.09))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 7)
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .stroke(Color.primary.opacity(0.14), lineWidth: 1)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 7))
-                .contentShape(RoundedRectangle(cornerRadius: 7))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             .buttonStyle(.plain)
             .help("Choose a file or media to send")
@@ -216,10 +216,10 @@ public struct MenuBarPopoverView: View {
                     .padding(.vertical, 7)
                     .background(Color.red.opacity(0.16))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 7)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .stroke(Color.red.opacity(0.35), lineWidth: 1)
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .help("Stop sharing Mac screen")
@@ -237,10 +237,10 @@ public struct MenuBarPopoverView: View {
                     .padding(.vertical, 7)
                     .background(Color.accentColor.opacity(0.16))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 7)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .stroke(Color.accentColor.opacity(0.35), lineWidth: 1)
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .help("Open live Android screen viewer")
@@ -257,11 +257,11 @@ public struct MenuBarPopoverView: View {
                     .padding(.vertical, 7)
                     .background(Color.primary.opacity(0.09))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 7)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .stroke(Color.primary.opacity(0.14), lineWidth: 1)
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
-                    .contentShape(RoundedRectangle(cornerRadius: 7))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .help("Stream Mac screen & system audio to Android")
@@ -278,11 +278,11 @@ public struct MenuBarPopoverView: View {
                     .padding(.vertical, 7)
                     .background(Color.primary.opacity(0.09))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 7)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .stroke(Color.primary.opacity(0.14), lineWidth: 1)
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
-                    .contentShape(RoundedRectangle(cornerRadius: 7))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .help("Request your Android phone to share its screen")
@@ -329,6 +329,7 @@ private struct PopoverAutoResizer: NSViewRepresentable {
             guard let nsView,
                   let window = nsView.window,
                   let contentView = window.contentView else { return }
+            configureWindow(window)
             contentView.layoutSubtreeIfNeeded()
             let targetHeight = max(120, ceil(contentView.fittingSize.height))
             var frame = window.frame
@@ -339,6 +340,22 @@ private struct PopoverAutoResizer: NSViewRepresentable {
                 frame.origin.y = topY - targetHeight
                 window.setFrame(frame, display: true, animate: false)
             }
+        }
+    }
+
+    private func configureWindow(_ window: NSWindow) {
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.contentView?.wantsLayer = true
+        window.contentView?.layer?.cornerRadius = 22
+        window.contentView?.layer?.cornerCurve = .continuous
+        window.contentView?.layer?.masksToBounds = true
+        if let frameView = window.contentView?.superview {
+            frameView.wantsLayer = true
+            frameView.layer?.backgroundColor = NSColor.clear.cgColor
+            frameView.layer?.cornerRadius = 22
+            frameView.layer?.cornerCurve = .continuous
+            frameView.layer?.masksToBounds = true
         }
     }
 }

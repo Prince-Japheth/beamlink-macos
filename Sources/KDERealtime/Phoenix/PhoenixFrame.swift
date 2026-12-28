@@ -1,6 +1,6 @@
 import Foundation
 
-public struct PhoenixFrame: Sendable {
+public struct PhoenixFrame: @unchecked Sendable {
     public let topic: String
     public let event: String
     public let payload: [String: Any]

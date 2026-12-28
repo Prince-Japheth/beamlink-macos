@@ -6,6 +6,7 @@ import SwiftUI
 
 public struct ScreenShareViewerWindow: View {
     @ObservedObject var viewModel: AppViewModel
+    @Environment(\.dismissWindow) private var dismissWindow
     @State private var toggleOrientationToken = 0
 
     public init(viewModel: AppViewModel) {
@@ -77,6 +78,7 @@ public struct ScreenShareViewerWindow: View {
 
                 Button("Stop", role: .destructive) {
                     viewModel.stopScreenShare()
+                    dismissWindow(id: "screen-share")
                 }
                 .controlSize(.small)
                 .help("Stop screen share session")
@@ -113,6 +115,11 @@ public struct ScreenShareViewerWindow: View {
             }
         }
         .frame(minWidth: 260, minHeight: 320)
+        .onChange(of: viewModel.screenShareRole) { oldRole, newRole in
+            if oldRole != .idle && newRole == .idle {
+                dismissWindow(id: "screen-share")
+            }
+        }
     }
 
     private var compactStatus: String {

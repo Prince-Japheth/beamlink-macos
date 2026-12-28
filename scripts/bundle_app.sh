@@ -14,10 +14,16 @@ swift build -c release
 
 echo "Assembling ${APP_DIR}..."
 rm -rf "$APP_DIR"
-mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
+mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$CONTENTS_DIR/Frameworks"
 
 cp "$ROOT/.build/release/BeamLinkApp" "$MACOS_DIR/BeamLinkApp"
 chmod +x "$MACOS_DIR/BeamLinkApp"
+
+WEBRTC_FW="$ROOT/.build/artifacts/webrtc/WebRTC/WebRTC.xcframework/macos-x86_64_arm64/WebRTC.framework"
+if [ -d "$WEBRTC_FW" ]; then
+  cp -R "$WEBRTC_FW" "$CONTENTS_DIR/Frameworks/WebRTC.framework"
+  install_name_tool -add_rpath "@executable_path/../Frameworks" "$MACOS_DIR/BeamLinkApp" 2>/dev/null || true
+fi
 
 if [ -f "$ROOT/Config/supabase.local.json" ]; then
   cp "$ROOT/Config/supabase.local.json" "$RESOURCES_DIR/supabase.local.json"
@@ -68,6 +74,10 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
   <string>NSApplication</string>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>BeamLink uses Screen Recording to share your Mac screen and system audio with your paired Android device.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>BeamLink may access audio devices while streaming screen share audio.</string>
   <key>NSServices</key>
   <array>
     <dict>

@@ -70,4 +70,12 @@ public final class NotificationManager: @unchecked Sendable {
         )
         center.add(req, withCompletionHandler: nil)
     }
+
+    public func dismissTransferNotification(id: String) {
+        guard isAppBundle else { return }
+        let progressId = "transfer-\(id)"
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [progressId])
+        center.removeDeliveredNotifications(withIdentifiers: [progressId])
+    }
 }

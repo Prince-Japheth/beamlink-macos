@@ -65,7 +65,18 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
         let videoSource = factory.videoSource(forScreenCast: true)
         let videoCapturer = RTCVideoCapturer(delegate: videoSource)
         let videoTrack = factory.videoTrack(with: videoSource, trackId: "screen0")
-        pc.add(videoTrack, streamIds: ["beamlink-screen"])
+        let sender = pc.add(videoTrack, streamIds: ["beamlink-screen"])
+        if let sender {
+            let params = sender.parameters
+            params.degradationPreference = NSNumber(value: RTCDegradationPreference.maintainResolution.rawValue)
+            if let encoding = params.encodings.first {
+                encoding.maxBitrateBps = NSNumber(value: 8_000_000)
+                encoding.minBitrateBps = NSNumber(value: 1_500_000)
+                encoding.maxFramerate = NSNumber(value: 60)
+                encoding.scaleResolutionDownBy = NSNumber(value: 1.0)
+            }
+            sender.parameters = params
+        }
         self.localVideoSource = videoSource
         self.localVideoCapturer = videoCapturer
 
@@ -102,7 +113,7 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
             }
         )
         self.capturer = screenCapturer
-        try await screenCapturer.start(maxWidth: 1280, fps: 30, captureAudio: captureAudio)
+        try await screenCapturer.start(maxWidth: 1920, fps: 60, captureAudio: captureAudio)
 
         let constraints = RTCMediaConstraints(
             mandatoryConstraints: [
@@ -235,14 +246,18 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
         capturer = nil
         await cap?.stop()
         audioPlayer.stop()
+        audioDataChannel?.delegate = nil
         audioDataChannel?.close()
         audioDataChannel = nil
+        controlDataChannel?.delegate = nil
         controlDataChannel?.close()
         controlDataChannel = nil
+        peerConnection?.delegate = nil
         peerConnection?.close()
         peerConnection = nil
-        localVideoSource = nil
         localVideoCapturer = nil
+        localVideoSource = nil
+        latestRemoteVideoTrack = nil
         hasRemoteDescription = false
         pendingRemoteIce.removeAll()
         onRemoteVideoTrack?(nil)
@@ -276,7 +291,8 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
 
     private func sendAudioChunk(_ data: Data) {
         guard let dc = audioDataChannel, dc.readyState == .open else { return }
-        // Keep data channel packets compact (~1920 bytes = 20ms @ 48kHz Int16 mono)
+        // Prevent buffer bloat / memory growth if the link momentarily stalls.
+        guard dc.bufferedAmount < 64_000 else { return }
         let maxPacket = 1920
         var offset = 0
         while offset < data.count {

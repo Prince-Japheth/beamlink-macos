@@ -31,7 +31,7 @@ public enum EnvelopeCipher {
         messageId: String,
         timestampMs: Int64
     ) -> Data {
-        Data("kdeonline:v1|\(channelTopic)|\(senderId)|\(messageId)|\(timestampMs)".utf8)
+        Data("beamlink:v1|\(channelTopic)|\(senderId)|\(messageId)|\(timestampMs)".utf8)
     }
 
     public static func chunkAAD(
@@ -41,7 +41,7 @@ public enum EnvelopeCipher {
         index: Int,
         total: Int
     ) -> Data {
-        Data("kdeonline:v1|\(channelTopic)|\(senderId)|\(transferId)|\(index)|\(total)".utf8)
+        Data("beamlink:v1|\(channelTopic)|\(senderId)|\(transferId)|\(index)|\(total)".utf8)
     }
 
     public static func sealEnvelope(

@@ -114,6 +114,7 @@ public struct ScreenShareViewerWindow: View {
 
 private final class TouchOverlayView: NSView {
     var onMouseDown: ((NSEvent) -> Void)?
+    var onMouseDragged: ((NSEvent) -> Void)?
     var onMouseUp: ((NSEvent) -> Void)?
     var onRightMouseUp: ((NSEvent) -> Void)?
     var onScrollWheel: ((NSEvent) -> Void)?
@@ -123,6 +124,7 @@ private final class TouchOverlayView: NSView {
         return bounds.contains(convert(point, from: superview)) ? self : nil
     }
     override func mouseDown(with event: NSEvent) { onMouseDown?(event) }
+    override func mouseDragged(with event: NSEvent) { onMouseDragged?(event) }
     override func mouseUp(with event: NSEvent) { onMouseUp?(event) }
     override func rightMouseUp(with event: NSEvent) { onRightMouseUp?(event) }
     override func scrollWheel(with event: NSEvent) { onScrollWheel?(event) }
@@ -133,11 +135,20 @@ private final class ControllableVideoContainer: NSView, RTCVideoViewDelegate {
     private let touchOverlay = TouchOverlayView()
     var onControl: ((RemoteControlEvent) -> Void)?
     private var dragStart: CGPoint?
+    private var dragStartTime: TimeInterval = 0
     private var currentVideoSize: CGSize = .zero
     private var lastResizedAspect: CGFloat?
 
+    // Scroll coalescing state so macOS trackpad inertia doesn't flood Android AccessibilityService
+    private var pendingScrollDeltaY: Double = 0
+    private var pendingScrollPoint: (Double, Double)?
+    private var lastScrollDispatchTime: TimeInterval = 0
+    private var scrollFlushWorkItem: DispatchWorkItem?
+    private let scrollIntervalSeconds: TimeInterval = 0.095
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        videoView.wantsLayer = true
         videoView.delegate = self
         videoView.translatesAutoresizingMaskIntoConstraints = false
         touchOverlay.translatesAutoresizingMaskIntoConstraints = false
@@ -171,6 +182,28 @@ private final class ControllableVideoContainer: NSView, RTCVideoViewDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func cancelPendingScroll() {
+        scrollFlushWorkItem?.cancel()
+        scrollFlushWorkItem = nil
+        pendingScrollDeltaY = 0
+        pendingScrollPoint = nil
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateBackingScale()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        updateBackingScale()
+    }
+
+    private func updateBackingScale() {
+        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+        videoView.layer?.contentsScale = scale
+    }
 
     nonisolated func videoView(_ videoView: RTCVideoRenderer, didChangeVideoSize size: CGSize) {
         guard size.width > 10, size.height > 10 else { return }
@@ -248,6 +281,7 @@ private final class ControllableVideoContainer: NSView, RTCVideoViewDelegate {
             return
         }
         dragStart = CGPoint(x: nx, y: ny)
+        dragStartTime = CACurrentMediaTime()
     }
 
     private func handleMouseUp(_ event: NSEvent) {
@@ -261,19 +295,59 @@ private final class ControllableVideoContainer: NSView, RTCVideoViewDelegate {
         if dist < 0.015 {
             onControl?(RemoteControlEvent(kind: "tap", x: x2, y: y2))
         } else {
-            onControl?(RemoteControlEvent(kind: "swipe", x: start.x, y: start.y, x2: x2, y2: y2))
+            let elapsedMs = (CACurrentMediaTime() - dragStartTime) * 1000.0
+            let durationMs = min(130.0, max(55.0, elapsedMs * 0.65))
+            onControl?(RemoteControlEvent(kind: "swipe", x: start.x, y: start.y, x2: x2, y2: y2, dx: durationMs))
         }
     }
 
     private func handleScrollWheel(_ event: NSEvent) {
+        if event.momentumPhase == .ended || event.momentumPhase == .cancelled {
+            return
+        }
+        let delta = Double(event.scrollingDeltaY)
+        guard abs(delta) >= 0.5 else { return }
         guard let (nx, ny) = normalizedPoint(for: event) else { return }
-        let dy = event.scrollingDeltaY > 0 ? 0.18 : -0.18
+
+        pendingScrollDeltaY += delta
+        pendingScrollPoint = (nx, ny)
+
+        let now = CACurrentMediaTime()
+        let elapsed = now - lastScrollDispatchTime
+        if elapsed >= scrollIntervalSeconds {
+            scrollFlushWorkItem?.cancel()
+            scrollFlushWorkItem = nil
+            flushPendingScroll()
+        } else if scrollFlushWorkItem == nil {
+            let delay = max(0.01, scrollIntervalSeconds - elapsed)
+            let work = DispatchWorkItem { [weak self] in
+                self?.scrollFlushWorkItem = nil
+                self?.flushPendingScroll()
+            }
+            scrollFlushWorkItem = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        }
+    }
+
+    private func flushPendingScroll() {
+        let accum = pendingScrollDeltaY
+        guard let pt = pendingScrollPoint, abs(accum) >= 0.5 else {
+            pendingScrollDeltaY = 0
+            return
+        }
+        pendingScrollDeltaY = 0
+        lastScrollDispatchTime = CACurrentMediaTime()
+        let dist = min(0.36, max(0.08, abs(accum) * 0.0045))
+        let signedDist = accum > 0 ? dist : -dist
+        let y1 = max(0.12, min(0.88, pt.1))
+        let y2 = max(0.05, min(0.95, y1 + signedDist))
         onControl?(RemoteControlEvent(
             kind: "swipe",
-            x: nx,
-            y: max(0.1, min(0.9, ny)),
-            x2: nx,
-            y2: max(0.05, min(0.95, ny + dy))
+            x: pt.0,
+            y: y1,
+            x2: pt.0,
+            y2: y2,
+            dx: 85.0
         ))
     }
 }
@@ -300,6 +374,7 @@ private struct InteractiveRTCVideoView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ nsView: ControllableVideoContainer, coordinator: Coordinator) {
+        nsView.cancelPendingScroll()
         nsView.videoView.delegate = nil
         coordinator.currentTrack?.remove(nsView.videoView)
         coordinator.currentTrack = nil

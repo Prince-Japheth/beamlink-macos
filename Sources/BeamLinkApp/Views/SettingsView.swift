@@ -1,3 +1,4 @@
+import BeamPlatform
 import SwiftUI
 
 public struct SettingsWindowView: View {
@@ -11,12 +12,18 @@ public struct SettingsWindowView: View {
         TabView {
             PairingView(viewModel: viewModel)
                 .tabItem {
-                    Label("Pairing", systemImage: "qrcode")
+                    HStack(spacing: 4) {
+                        IconsaxIcon("scan-barcode", size: 14)
+                        Text("Pairing")
+                    }
                 }
 
             SettingsView(viewModel: viewModel)
                 .tabItem {
-                    Label("Settings", systemImage: "gearshape")
+                    HStack(spacing: 4) {
+                        IconsaxIcon("setting-2", size: 14)
+                        Text("Settings")
+                    }
                 }
         }
     }

@@ -24,7 +24,7 @@ public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate
         self.onStopped = onStopped
     }
 
-    public func start(maxWidth: Int = 1280, fps: Int = 30, captureAudio: Bool = true) async throws {
+    public func start(maxWidth: Int = 1920, fps: Int = 60, captureAudio: Bool = true) async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first else {
             throw NSError(
@@ -46,7 +46,7 @@ public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate
         config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(max(1, fps)))
         config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         config.showsCursor = true
-        config.queueDepth = 4
+        config.queueDepth = 3
         if captureAudio {
             config.capturesAudio = true
             config.excludesCurrentProcessAudio = true
@@ -71,19 +71,21 @@ public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate
 
     public func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard CMSampleBufferIsValid(sampleBuffer) else { return }
-        switch type {
-        case .screen:
-            guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-            let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-            let timeStampNs = Int64(CMTimeGetSeconds(pts) * 1_000_000_000.0)
-            let rtcBuffer = RTCCVPixelBuffer(pixelBuffer: pixelBuffer)
-            let frame = RTCVideoFrame(buffer: rtcBuffer, rotation: ._0, timeStampNs: timeStampNs)
-            onVideoFrame(frame)
-        case .audio:
-            guard let pcmData = Self.extractInt16MonoPcm(from: sampleBuffer), !pcmData.isEmpty else { return }
-            onAudioPcm(pcmData)
-        default:
-            break
+        autoreleasepool {
+            switch type {
+            case .screen:
+                guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+                let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+                let timeStampNs = Int64(CMTimeGetSeconds(pts) * 1_000_000_000.0)
+                let rtcBuffer = RTCCVPixelBuffer(pixelBuffer: pixelBuffer)
+                let frame = RTCVideoFrame(buffer: rtcBuffer, rotation: ._0, timeStampNs: timeStampNs)
+                onVideoFrame(frame)
+            case .audio:
+                guard let pcmData = Self.extractInt16MonoPcm(from: sampleBuffer), !pcmData.isEmpty else { return }
+                onAudioPcm(pcmData)
+            default:
+                break
+            }
         }
     }
 

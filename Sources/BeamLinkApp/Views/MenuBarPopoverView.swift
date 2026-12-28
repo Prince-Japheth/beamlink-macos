@@ -4,38 +4,268 @@ import SwiftUI
 
 public struct MenuBarPopoverView: View {
     @ObservedObject var viewModel: AppViewModel
-    @Environment(\.openWindow) private var openWindow
+    public var onOpenSettings: () -> Void
+    public var onOpenScreenShare: () -> Void
+    public var onClosePanel: () -> Void
+    public var onContentSizeChanged: () -> Void
 
-    public init(viewModel: AppViewModel) {
+    public init(
+        viewModel: AppViewModel,
+        onOpenSettings: @escaping () -> Void = {},
+        onOpenScreenShare: @escaping () -> Void = {},
+        onClosePanel: @escaping () -> Void = {},
+        onContentSizeChanged: @escaping () -> Void = {}
+    ) {
         self.viewModel = viewModel
+        self.onOpenSettings = onOpenSettings
+        self.onOpenScreenShare = onOpenScreenShare
+        self.onClosePanel = onClosePanel
+        self.onContentSizeChanged = onContentSizeChanged
+    }
+
+    private var glassStyle: LiquidGlassStyle {
+        viewModel.preferences.liquidGlassStyle
+    }
+
+    private var tintOpacity: Double {
+        viewModel.preferences.liquidGlassTintOpacity
+    }
+
+    private var useModularGlass: Bool {
+        glassStyle != .off && viewModel.preferences.liquidGlassModularLayout
+    }
+
+    private var hasTransfersOrFeedback: Bool {
+        !viewModel.activeTransfers.isEmpty ||
+            !viewModel.recentTransfers.isEmpty ||
+            viewModel.lastFeedback != nil
+    }
+
+    private var layoutTrigger: String {
+        "\(viewModel.activeTransfers.count)-\(viewModel.recentTransfers.count)-\(viewModel.isRinging)-\(viewModel.lastFeedback ?? "")-\(viewModel.peers.count)-\(viewModel.screenShareRole)-\(glassStyle.rawValue)-\(useModularGlass)"
     }
 
     public var body: some View {
+        Group {
+            if useModularGlass {
+                modularControlCenterLayout
+            } else {
+                unifiedCardLayout
+            }
+        }
+        .frame(width: 340)
+        .fixedSize(horizontal: true, vertical: true)
+        .padding(14)
+        .onChange(of: layoutTrigger) { _, _ in
+            onContentSizeChanged()
+        }
+    }
+
+    // MARK: - Floating Control Center Modules (macOS 26/27 Liquid Glass)
+
+    private var modularControlCenterLayout: some View {
+        BeamGlassContainer(spacing: 10) {
+            VStack(spacing: 10) {
+                // Header + Paired Devices squircle card
+                VStack(alignment: .leading, spacing: 10) {
+                    headerSection
+                    Divider()
+                    devicesSection(isGlass: true)
+                }
+                .padding(14)
+                .beamGlassSurface(
+                    style: glassStyle,
+                    tintOpacity: tintOpacity,
+                    interactive: false,
+                    in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+                )
+
+                // Conditional Ringing capsule
+                if viewModel.isRinging {
+                    ringingBanner
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .beamGlassSurface(
+                            style: glassStyle,
+                            tintOpacity: tintOpacity,
+                            interactive: true,
+                            accentTint: .red.opacity(0.28),
+                            in: Capsule()
+                        )
+                }
+
+                // Floating action capsules (Control Center Wi-Fi / Bluetooth / AirDrop silhouette)
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        actionPill(
+                            title: "Send Clipboard",
+                            icon: "clipboard-export",
+                            help: "Send current Mac clipboard to paired device",
+                            modular: true
+                        ) {
+                            viewModel.sendClipboardNow()
+                        }
+
+                        actionPill(
+                            title: "Get Phone Clip",
+                            icon: "received",
+                            help: "Pull the latest clipboard item from your Android phone",
+                            modular: true
+                        ) {
+                            viewModel.requestPhoneClipboard()
+                        }
+                    }
+
+                    actionPill(
+                        title: "Send File",
+                        icon: "send-2",
+                        help: "Choose a file or media to send",
+                        modular: true
+                    ) {
+                        onClosePanel()
+                        viewModel.pickAndSendFile()
+                    }
+
+                    screenShareRow(modular: true)
+                }
+
+                // Auto-sync pill (Control Center Display / Sound silhouette)
+                Toggle("Auto-sync clipboard", isOn: Binding(
+                    get: { viewModel.preferences.autoSyncEnabled },
+                    set: { viewModel.toggleAutoSync($0) }
+                ))
+                .toggleStyle(.switch)
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .beamGlassSurface(
+                    style: glassStyle,
+                    tintOpacity: tintOpacity,
+                    interactive: true,
+                    in: Capsule()
+                )
+
+                // Conditional Transfers & Feedback squircle card
+                if hasTransfersOrFeedback {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if !viewModel.activeTransfers.isEmpty || !viewModel.recentTransfers.isEmpty {
+                            TransferListView(viewModel: viewModel)
+                        }
+                        if let feedback = viewModel.lastFeedback {
+                            Text(feedback)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .beamGlassSurface(
+                        style: glassStyle,
+                        tintOpacity: tintOpacity,
+                        interactive: false,
+                        in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    )
+                }
+
+                // Footer action capsules
+                HStack(spacing: 8) {
+                    Button {
+                        onOpenSettings()
+                    } label: {
+                        HStack(spacing: 6) {
+                            IconsaxIcon("setting-2", size: 14)
+                            Text("Pairing & Settings")
+                                .font(.subheadline.weight(.medium))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open Pairing & Settings")
+                    .beamGlassSurface(
+                        style: glassStyle,
+                        tintOpacity: tintOpacity,
+                        interactive: true,
+                        in: Capsule()
+                    )
+
+                    Button {
+                        NSApplication.shared.terminate(nil)
+                    } label: {
+                        Text("Quit")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 8)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Quit BeamLink")
+                    .beamGlassSurface(
+                        style: glassStyle,
+                        tintOpacity: tintOpacity,
+                        interactive: true,
+                        in: Capsule()
+                    )
+                }
+            }
+        }
+    }
+
+    // MARK: - Unified Single-Card Layout (Unified Glass or Classic Solid)
+
+    private var unifiedCardLayout: some View {
         VStack(alignment: .leading, spacing: 12) {
             headerSection
+
             if viewModel.isRinging {
-                HStack(spacing: 8) {
-                    IconsaxIcon("notification", size: 14)
-                        .foregroundStyle(.red)
-                    Text("Ringing...")
-                        .font(.subheadline.weight(.medium))
-                    Spacer()
-                    Button("Stop Ringing") {
-                        viewModel.stopRinging()
-                    }
-                    .controlSize(.small)
-                    .help("Stop ping ringtone")
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color.red.opacity(0.12))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                ringingBanner
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
+
             Divider()
-            devicesSection
+            devicesSection(isGlass: glassStyle != .off)
             Divider()
-            quickActionsSection
-            screenShareSection
+
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    actionPill(
+                        title: "Send Clipboard",
+                        icon: "clipboard-export",
+                        help: "Send current Mac clipboard to paired device",
+                        modular: false
+                    ) {
+                        viewModel.sendClipboardNow()
+                    }
+
+                    actionPill(
+                        title: "Get Phone Clip",
+                        icon: "received",
+                        help: "Pull the latest clipboard item from your Android phone",
+                        modular: false
+                    ) {
+                        viewModel.requestPhoneClipboard()
+                    }
+                }
+
+                actionPill(
+                    title: "Send File",
+                    icon: "send-2",
+                    help: "Choose a file or media to send",
+                    modular: false
+                ) {
+                    onClosePanel()
+                    viewModel.pickAndSendFile()
+                }
+
+                screenShareRow(modular: false)
+            }
+
             Toggle("Auto-sync clipboard", isOn: Binding(
                 get: { viewModel.preferences.autoSyncEnabled },
                 set: { viewModel.toggleAutoSync($0) }
@@ -56,35 +286,37 @@ public struct MenuBarPopoverView: View {
             }
 
             Divider()
-            footerSection
+            HStack {
+                Button("Pairing & Settings") {
+                    onOpenSettings()
+                }
+                .buttonStyle(.link)
+                Spacer()
+                Button("Quit") {
+                    NSApplication.shared.terminate(nil)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+            }
+            .font(.subheadline)
         }
         .padding(14)
-        .frame(width: 340)
-        .fixedSize(horizontal: true, vertical: true)
-        .background(
-            viewModel.preferences.liquidGlassEnabled
-                ? AnyShapeStyle(Color.clear)
-                : AnyShapeStyle(Color(nsColor: .windowBackgroundColor))
+        .beamGlassSurface(
+            style: glassStyle,
+            tintOpacity: tintOpacity,
+            interactive: false,
+            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
         )
-        .background(
-            PopoverAutoResizer(
-                trigger: "\(viewModel.activeTransfers.count)-\(viewModel.recentTransfers.count)-\(viewModel.isRinging)-\(viewModel.lastFeedback ?? "")-\(viewModel.peers.count)"
-            )
-        )
-        .onChange(of: viewModel.shouldOpenScreenShareWindow) { _, shouldOpen in
-            if shouldOpen {
-                NSApp.activate(ignoringOtherApps: true)
-                openWindow(id: "screen-share")
-                viewModel.shouldOpenScreenShareWindow = false
+        .overlay {
+            if glassStyle == .off {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(Color.primary.opacity(0.14), lineWidth: 1)
+                    .allowsHitTesting(false)
             }
         }
     }
 
-    private func glassButtonBackground(cornerRadius: CGFloat = 8) -> some View {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(Color.clear)
-            .beamInteractiveGlass(cornerRadius: cornerRadius)
-    }
+    // MARK: - Shared Sections
 
     private var headerSection: some View {
         HStack {
@@ -103,14 +335,32 @@ public struct MenuBarPopoverView: View {
             Button {
                 viewModel.reconnect()
             } label: {
-                IconsaxIcon("refresh", size: 15)
+                IconsaxIcon("refresh", size: 14)
+                    .frame(width: 28, height: 28)
+                    .background(Color.primary.opacity(useModularGlass ? 0.06 : 0.0), in: Circle())
+                    .contentShape(Circle())
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.plain)
             .help("Reconnect")
         }
     }
 
-    private var devicesSection: some View {
+    private var ringingBanner: some View {
+        HStack(spacing: 8) {
+            IconsaxIcon("notification", size: 14)
+                .foregroundStyle(.red)
+            Text("Ringing...")
+                .font(.subheadline.weight(.medium))
+            Spacer()
+            Button("Stop Ringing") {
+                viewModel.stopRinging()
+            }
+            .controlSize(.small)
+            .help("Stop ping ringtone")
+        }
+    }
+
+    private func devicesSection(isGlass: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Paired Devices")
                 .font(.caption.weight(.semibold))
@@ -124,187 +374,105 @@ public struct MenuBarPopoverView: View {
                 ForEach(viewModel.peers) { peer in
                     DeviceRowView(
                         device: peer,
+                        isGlassStyle: isGlass,
                         onPing: { viewModel.sendPing() },
-                        onSendFile: { viewModel.pickAndSendFile() }
+                        onSendFile: {
+                            onClosePanel()
+                            viewModel.pickAndSendFile()
+                        }
                     )
                 }
             }
         }
     }
 
-    private var quickActionsSection: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Button {
-                    viewModel.sendClipboardNow()
-                } label: {
-                    HStack(spacing: 6) {
-                        IconsaxIcon("clipboard-export", size: 15)
-                        Text("Send Clipboard")
-                            .font(.subheadline.weight(.medium))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
-                    .background(Color.primary.opacity(0.09))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(Color.primary.opacity(0.14), lineWidth: 1)
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .help("Send current Mac clipboard to paired device")
-
-                Button {
-                    viewModel.requestPhoneClipboard()
-                } label: {
-                    HStack(spacing: 6) {
-                        IconsaxIcon("received", size: 15)
-                        Text("Get Phone Clip")
-                            .font(.subheadline.weight(.medium))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
-                    .background(Color.primary.opacity(0.09))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(Color.primary.opacity(0.14), lineWidth: 1)
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .help("Pull the latest clipboard item from your Android phone")
-            }
-
-            Button {
-                viewModel.pickAndSendFile()
-            } label: {
-                HStack(spacing: 6) {
-                    IconsaxIcon("send-2", size: 15)
-                    Text("Send File")
-                        .font(.subheadline.weight(.medium))
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 7)
-                .background(Color.primary.opacity(0.09))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(Color.primary.opacity(0.14), lineWidth: 1)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .help("Choose a file or media to send")
-        }
-    }
-
-    private var screenShareSection: some View {
+    private func screenShareRow(modular: Bool) -> some View {
         HStack(spacing: 8) {
             if viewModel.screenShareRole == .sharing {
-                Button {
+                actionPill(
+                    title: "Stop Screen Share",
+                    icon: "close-circle",
+                    help: "Stop sharing Mac screen",
+                    modular: modular,
+                    accentTint: .red.opacity(0.28)
+                ) {
                     viewModel.stopScreenShare()
-                } label: {
-                    HStack(spacing: 6) {
-                        IconsaxIcon("close-circle", size: 15)
-                        Text("Stop Screen Share")
-                            .font(.subheadline.weight(.medium))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
-                    .background(Color.red.opacity(0.16))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(Color.red.opacity(0.35), lineWidth: 1)
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                .buttonStyle(.plain)
-                .help("Stop sharing Mac screen")
             } else if viewModel.screenShareRole == .viewing {
-                Button {
-                    NSApp.activate(ignoringOtherApps: true)
-                    openWindow(id: "screen-share")
-                } label: {
-                    HStack(spacing: 6) {
-                        IconsaxIcon("monitor", size: 15)
-                        Text("Open Screen Viewer")
-                            .font(.subheadline.weight(.medium))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
-                    .background(Color.accentColor.opacity(0.16))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(Color.accentColor.opacity(0.35), lineWidth: 1)
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                actionPill(
+                    title: "Open Screen Viewer",
+                    icon: "monitor",
+                    help: "Open live Android screen viewer",
+                    modular: modular,
+                    accentTint: .accentColor.opacity(0.28)
+                ) {
+                    onOpenScreenShare()
                 }
-                .buttonStyle(.plain)
-                .help("Open live Android screen viewer")
             } else {
-                Button {
+                actionPill(
+                    title: "Share Screen",
+                    icon: "monitor",
+                    help: "Stream Mac screen & system audio to Android",
+                    modular: modular
+                ) {
                     viewModel.startScreenShare()
-                } label: {
-                    HStack(spacing: 6) {
-                        IconsaxIcon("monitor", size: 15)
-                        Text("Share Screen")
-                            .font(.subheadline.weight(.medium))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
-                    .background(Color.primary.opacity(0.09))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(Color.primary.opacity(0.14), lineWidth: 1)
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                .buttonStyle(.plain)
-                .help("Stream Mac screen & system audio to Android")
 
-                Button {
+                actionPill(
+                    title: "View Android",
+                    icon: "mobile",
+                    help: "Request your Android phone to share its screen",
+                    modular: modular
+                ) {
                     viewModel.requestAndroidScreenShare()
-                } label: {
-                    HStack(spacing: 6) {
-                        IconsaxIcon("mobile", size: 15)
-                        Text("View Android")
-                            .font(.subheadline.weight(.medium))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
-                    .background(Color.primary.opacity(0.09))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(Color.primary.opacity(0.14), lineWidth: 1)
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                .buttonStyle(.plain)
-                .help("Request your Android phone to share its screen")
             }
         }
     }
 
-    private var footerSection: some View {
-        HStack {
-            Button("Pairing & Settings") {
-                NSApp.activate(ignoringOtherApps: true)
-                openWindow(id: "settings")
-            }
-            .buttonStyle(.link)
-            Spacer()
-            Button("Quit") {
-                NSApplication.shared.terminate(nil)
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(.secondary)
+    @ViewBuilder
+    private func actionPill(
+        title: String,
+        icon: String,
+        help: String,
+        modular: Bool,
+        accentTint: Color? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        let label = HStack(spacing: 6) {
+            IconsaxIcon(icon, size: 15)
+            Text(title)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
         }
-        .font(.subheadline)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, modular ? 9 : 7)
+        .padding(.horizontal, 8)
+
+        if modular {
+            Button(action: action) {
+                label.contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .help(help)
+            .beamGlassSurface(
+                style: glassStyle,
+                tintOpacity: tintOpacity,
+                interactive: true,
+                accentTint: accentTint,
+                in: Capsule()
+            )
+        } else {
+            let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+            Button(action: action) {
+                label
+                    .background(accentTint ?? Color.primary.opacity(0.08), in: shape)
+                    .overlay(shape.stroke((accentTint ?? Color.primary).opacity(0.18), lineWidth: 1))
+                    .contentShape(shape)
+            }
+            .buttonStyle(.plain)
+            .help(help)
+        }
     }
 
     private var statusColor: Color {
@@ -317,115 +485,66 @@ public struct MenuBarPopoverView: View {
     }
 }
 
-private struct PopoverAutoResizer: NSViewRepresentable {
-    let trigger: String
+// MARK: - Native macOS 26/27 Liquid Glass Helpers
 
-    func makeNSView(context: Context) -> NSView {
-        NSView()
-    }
+private struct BeamGlassContainer<Content: View>: View {
+    let spacing: CGFloat
+    @ViewBuilder let content: () -> Content
 
-    func updateNSView(_ nsView: NSView, context: Context) {
-        DispatchQueue.main.async { [weak nsView] in
-            guard let nsView,
-                  let window = nsView.window,
-                  let contentView = window.contentView else { return }
-            configureWindow(window)
-            contentView.layoutSubtreeIfNeeded()
-            let targetHeight = max(120, ceil(contentView.fittingSize.height))
-            var frame = window.frame
-            if abs(frame.height - targetHeight) > 0.5 {
-                // Anchor top edge to the menu bar so the popover shrinks cleanly from the bottom.
-                let topY = frame.maxY
-                frame.size.height = targetHeight
-                frame.origin.y = topY - targetHeight
-                window.setFrame(frame, display: true, animate: false)
+    var body: some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) {
+                content()
             }
+        } else {
+            content()
         }
-    }
-
-    private func configureWindow(_ window: NSWindow) {
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.contentView?.wantsLayer = true
-        window.contentView?.layer?.cornerRadius = 22
-        window.contentView?.layer?.cornerCurve = .continuous
-        window.contentView?.layer?.masksToBounds = true
-        if let frameView = window.contentView?.superview {
-            frameView.wantsLayer = true
-            frameView.layer?.backgroundColor = NSColor.clear.cgColor
-            frameView.layer?.cornerRadius = 22
-            frameView.layer?.cornerCurve = .continuous
-            frameView.layer?.masksToBounds = true
-        }
-    }
-}
-
-private struct PopoverWindowConfigurator: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        DispatchQueue.main.async { [weak view] in
-            configure(view?.window)
-        }
-        return view
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        DispatchQueue.main.async { [weak nsView] in
-            configure(nsView?.window)
-        }
-    }
-
-    private func configure(_ window: NSWindow?) {
-        guard let window else { return }
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.contentView?.wantsLayer = true
-        window.contentView?.layer?.cornerRadius = 14
-        window.contentView?.layer?.masksToBounds = true
-        if let frameView = window.contentView?.superview {
-            frameView.wantsLayer = true
-            frameView.layer?.backgroundColor = NSColor.clear.cgColor
-            frameView.layer?.cornerRadius = 16
-            frameView.layer?.masksToBounds = true
-        }
+        #else
+        content()
+        #endif
     }
 }
 
 private extension View {
     @ViewBuilder
-    func beamLiquidGlass(cornerRadius: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            self.glassEffect(.regular, in: shape)
-        } else {
+    func beamGlassSurface<S: Shape>(
+        style: LiquidGlassStyle,
+        tintOpacity: Double,
+        interactive: Bool,
+        accentTint: Color? = nil,
+        in shape: S
+    ) -> some View {
+        switch style {
+        case .off:
+            self.background(Color(nsColor: .windowBackgroundColor), in: shape)
+        case .clear, .regular:
+            #if compiler(>=6.2)
+            if #available(macOS 26.0, *) {
+                let baseGlass: Glass = style == .clear ? .clear : .regular
+                let tintedGlass: Glass = {
+                    if let accentTint {
+                        return baseGlass.tint(accentTint)
+                    } else if tintOpacity > 0.001 {
+                        return baseGlass.tint(Color(nsColor: .windowBackgroundColor).opacity(tintOpacity))
+                    } else {
+                        return baseGlass
+                    }
+                }()
+                let finalGlass = interactive ? tintedGlass.interactive() : tintedGlass
+                self.glassEffect(finalGlass, in: shape)
+            } else {
+                self
+                    .background(.ultraThinMaterial, in: shape)
+                    .background((accentTint ?? Color(nsColor: .windowBackgroundColor).opacity(tintOpacity)), in: shape)
+                    .overlay(shape.stroke(Color.primary.opacity(0.14), lineWidth: 1))
+            }
+            #else
             self
                 .background(.ultraThinMaterial, in: shape)
+                .background((accentTint ?? Color(nsColor: .windowBackgroundColor).opacity(tintOpacity)), in: shape)
                 .overlay(shape.stroke(Color.primary.opacity(0.14), lineWidth: 1))
+            #endif
         }
-        #else
-        self
-            .background(.ultraThinMaterial, in: shape)
-            .overlay(shape.stroke(Color.primary.opacity(0.14), lineWidth: 1))
-        #endif
-    }
-
-    @ViewBuilder
-    func beamInteractiveGlass(cornerRadius: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            self.glassEffect(.regular.interactive(), in: shape)
-        } else {
-            self
-                .background(Color.primary.opacity(0.08), in: shape)
-                .overlay(shape.stroke(Color.primary.opacity(0.14), lineWidth: 1))
-        }
-        #else
-        self
-            .background(Color.primary.opacity(0.08), in: shape)
-            .overlay(shape.stroke(Color.primary.opacity(0.14), lineWidth: 1))
-        #endif
     }
 }
-

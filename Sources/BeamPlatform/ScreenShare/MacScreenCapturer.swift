@@ -1,15 +1,22 @@
 import AVFoundation
+import CoreGraphics
 import CoreMedia
 import CoreVideo
 import Foundation
+import os
 import ScreenCaptureKit
 import WebRTC
 
 /// Captures the main macOS display (video) and system audio using ScreenCaptureKit.
 public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
+    private static let logger = Logger(subsystem: "com.beamlink.macos", category: "ScreenCapture")
+    private static let silenceThreshold: Int32 = 24
+    private static let silenceHangoverPackets = 15
+
     private let videoQueue = DispatchQueue(label: "com.beamlink.screenshare.video")
     private let audioQueue = DispatchQueue(label: "com.beamlink.screenshare.audio")
     private var stream: SCStream?
+    private var silentPacketStreak = 0
     private let onVideoFrame: @Sendable (RTCVideoFrame) -> Void
     private let onAudioPcm: @Sendable (Data) -> Void
     private let onStopped: @Sendable (String?) -> Void
@@ -25,6 +32,7 @@ public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate
     }
 
     public func start(maxWidth: Int = 1920, fps: Int = 60, captureAudio: Bool = true) async throws {
+        silentPacketStreak = 0
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first else {
             throw NSError(
@@ -34,6 +42,22 @@ public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate
             )
         }
 
+        Self.logger.info("Starting capture on display \(display.width, privacy: .public)x\(display.height, privacy: .public) fps=\(fps, privacy: .public) captureAudio=\(captureAudio, privacy: .public)")
+
+        do {
+            try await startStream(for: display, maxWidth: maxWidth, fps: fps, captureAudio: captureAudio)
+        } catch {
+            if captureAudio && CGPreflightScreenCaptureAccess() {
+                Self.logger.warning("ScreenCaptureKit failed with audio enabled (\(error.localizedDescription, privacy: .public)); retrying video-only.")
+                try await startStream(for: display, maxWidth: maxWidth, fps: fps, captureAudio: false)
+            } else {
+                Self.logger.error("ScreenCaptureKit start failed: \(error.localizedDescription, privacy: .public)")
+                throw error
+            }
+        }
+    }
+
+    private func startStream(for display: SCDisplay, maxWidth: Int, fps: Int, captureAudio: Bool) async throws {
         let filter = SCContentFilter(display: display, excludingWindows: [])
         let config = SCStreamConfiguration()
 
@@ -61,6 +85,7 @@ public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate
         }
         try await stream.startCapture()
         self.stream = stream
+        Self.logger.info("SCStream started (\(config.width, privacy: .public)x\(config.height, privacy: .public), audio=\(captureAudio, privacy: .public))")
     }
 
     public func stop() async {
@@ -81,7 +106,15 @@ public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate
                 let frame = RTCVideoFrame(buffer: rtcBuffer, rotation: ._0, timeStampNs: timeStampNs)
                 onVideoFrame(frame)
             case .audio:
-                guard let pcmData = Self.extractInt16MonoPcm(from: sampleBuffer), !pcmData.isEmpty else { return }
+                guard let (pcmData, maxAbs) = Self.extractInt16MonoPcm(from: sampleBuffer), !pcmData.isEmpty else { return }
+                if maxAbs <= Self.silenceThreshold {
+                    silentPacketStreak += 1
+                    if silentPacketStreak > Self.silenceHangoverPackets {
+                        return
+                    }
+                } else {
+                    silentPacketStreak = 0
+                }
                 onAudioPcm(pcmData)
             default:
                 break
@@ -91,11 +124,13 @@ public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate
 
     public func stream(_ stream: SCStream, didStopWithError error: Error) {
         self.stream = nil
+        Self.logger.error("SCStream stopped with error: \(error.localizedDescription, privacy: .public)")
         onStopped(error.localizedDescription)
     }
 
-    /// Converts ScreenCaptureKit Float32 PCM audio buffers into compact Int16 mono PCM packets (48 kHz).
-    private static func extractInt16MonoPcm(from sampleBuffer: CMSampleBuffer) -> Data? {
+    /// Converts ScreenCaptureKit Float32 PCM audio buffers into compact Int16 mono PCM packets (48 kHz),
+    /// returning the peak absolute amplitude for silence gating.
+    private static func extractInt16MonoPcm(from sampleBuffer: CMSampleBuffer) -> (Data, Int32)? {
         guard let desc = CMSampleBufferGetFormatDescription(sampleBuffer),
               let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee else {
             return nil
@@ -118,21 +153,34 @@ public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate
 
         if isFloat {
             let floatCount = totalLength / MemoryLayout<Float>.size
-            let sampleCount = isNonInterleaved ? (floatCount / channels) : (floatCount / channels)
+            let sampleCount = floatCount / channels
             guard sampleCount > 0 else { return nil }
             let floats = UnsafeRawPointer(ptr).bindMemory(to: Float.self, capacity: floatCount)
             var out = Data(count: sampleCount * MemoryLayout<Int16>.size)
+            var maxAbs: Int32 = 0
             out.withUnsafeMutableBytes { rawOut in
                 let dst = rawOut.bindMemory(to: Int16.self)
                 for i in 0..<sampleCount {
                     let s = isNonInterleaved ? floats[i] : floats[i * channels]
                     let clamped = max(-1.0, min(1.0, s))
-                    dst[i] = Int16(clamped * Float(Int16.max))
+                    let sample = Int16(clamped * Float(Int16.max))
+                    let absVal = abs(Int32(sample))
+                    if absVal > maxAbs { maxAbs = absVal }
+                    dst[i] = sample
                 }
             }
-            return out
+            return (out, maxAbs)
         }
-        return Data(bytes: ptr, count: totalLength)
+
+        let data = Data(bytes: ptr, count: totalLength)
+        var maxAbs: Int32 = 0
+        data.withUnsafeBytes { raw in
+            let samples = raw.bindMemory(to: Int16.self)
+            for s in samples {
+                let absVal = abs(Int32(s))
+                if absVal > maxAbs { maxAbs = absVal }
+            }
+        }
+        return (data, maxAbs)
     }
 }
-

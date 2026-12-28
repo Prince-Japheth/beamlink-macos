@@ -427,7 +427,10 @@ public final class AppViewModel: ObservableObject {
                 try await screenShare.startSharing(iceConfig: ice, captureAudio: withAudio)
                 lastFeedback = "Starting screen share..."
             } catch {
-                lastFeedback = "Screen share failed: \(error.localizedDescription)"
+                NSLog("BeamLink ScreenShare error: %@", error.localizedDescription)
+                let msg = "Mac Screen Recording failed: \(error.localizedDescription)"
+                lastFeedback = msg
+                await engine.sendScreenShareStop(ScreenShareStopPayload(sessionId: "init-failed", reason: msg))
             }
         }
     }

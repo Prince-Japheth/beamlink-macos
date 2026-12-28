@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import KDECore
+import BeamCore
 
 public struct OutgoingChunkSpec: Sendable {
     public let transferId: String

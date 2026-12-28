@@ -31,6 +31,10 @@ if [ -d "$ROOT/Resources/Icons" ]; then
   cp -R "$ROOT/Resources/Icons" "$RESOURCES_DIR/Icons"
 fi
 
+if [ -d "$ROOT/Resources/Seasons" ]; then
+  cp -R "$ROOT/Resources/Seasons" "$RESOURCES_DIR/Seasons"
+fi
+
 cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

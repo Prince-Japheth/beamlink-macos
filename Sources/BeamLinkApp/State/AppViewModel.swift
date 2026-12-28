@@ -4,6 +4,7 @@ import BeamCore
 import BeamPlatform
 import BeamRealtime
 import UniformTypeIdentifiers
+@preconcurrency import WebRTC
 
 @MainActor
 public final class AppViewModel: ObservableObject {
@@ -19,10 +20,16 @@ public final class AppViewModel: ObservableObject {
     @Published public var preferences: SyncPreferences
     @Published public var launchAtLogin: Bool = false
     @Published public var isRinging: Bool = false
+    @Published public var screenShareRole: ScreenShareRole = .idle
+    @Published public var screenShareStatus: String = "Idle"
+    @Published public var remoteVideoTrack: RTCVideoTrack?
+    @Published public var isRemoteAudioMuted: Bool = false
+    @Published public var shouldOpenScreenShareWindow: Bool = false
     @Published public var lastFeedback: String?
 
     private let keychain = KeychainStore()
     private let notifications = NotificationManager()
+    private let screenShare = WebRTCScreenShareManager()
     private let clipboardGuard = ClipboardSyncGuard()
     private lazy var clipboardWriter = ClipboardWriter(guardState: clipboardGuard)
     private lazy var clipboardMonitor = ClipboardMonitor(
@@ -83,6 +90,7 @@ public final class AppViewModel: ObservableObject {
             }
         }
         notifications.requestAuthorizationIfPossible()
+        wireScreenShareCallbacks()
         clipboardMonitor.start()
         observeEngine()
         Task { await reconnectEngine() }
@@ -336,6 +344,82 @@ public final class AppViewModel: ObservableObject {
         lastFeedback = "Ringing stopped."
     }
 
+    private func currentIceConfig() -> IceServerConfig {
+        IceServerConfig(
+            turnUrl: preferences.turnUrl,
+            turnUsername: preferences.turnUsername,
+            turnPassword: preferences.turnPassword
+        )
+    }
+
+    private func wireScreenShareCallbacks() {
+        screenShare.onOfferCreated = { [weak self] offer in
+            Task { [weak self] in await self?.engine.sendRtcOffer(offer) }
+        }
+        screenShare.onAnswerCreated = { [weak self] answer in
+            Task { [weak self] in await self?.engine.sendRtcAnswer(answer) }
+        }
+        screenShare.onIceCandidate = { [weak self] ice in
+            Task { [weak self] in await self?.engine.sendRtcIce(ice) }
+        }
+        screenShare.onRemoteVideoTrack = { [weak self] track in
+            let box = UncheckedTrackBox(track: track)
+            Task { @MainActor [weak self] in
+                self?.remoteVideoTrack = box.track
+                if box.track != nil {
+                    self?.shouldOpenScreenShareWindow = true
+                }
+            }
+        }
+        screenShare.onStateChanged = { [weak self] role, status in
+            Task { @MainActor [weak self] in
+                self?.screenShareRole = role
+                self?.screenShareStatus = status
+            }
+        }
+        screenShare.onSessionStopped = { [weak self] reason in
+            Task { @MainActor [weak self] in
+                self?.screenShareRole = .idle
+                self?.remoteVideoTrack = nil
+                self?.screenShareStatus = reason ?? "Stopped"
+                self?.lastFeedback = reason ?? "Screen share stopped."
+            }
+        }
+    }
+
+    public func startScreenShare() {
+        guard !peers.isEmpty else {
+            lastFeedback = "Connect your Android device first to share screen."
+            return
+        }
+        let ice = currentIceConfig()
+        Task {
+            do {
+                try await screenShare.startSharing(iceConfig: ice, captureAudio: true)
+                lastFeedback = "Starting screen share..."
+            } catch {
+                lastFeedback = "Screen share failed: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    public func stopScreenShare() {
+        Task {
+            if let stopPayload = await screenShare.stop() {
+                await engine.sendScreenShareStop(stopPayload)
+            }
+            screenShareRole = .idle
+            remoteVideoTrack = nil
+            screenShareStatus = "Stopped"
+            lastFeedback = "Screen share stopped."
+        }
+    }
+
+    public func toggleRemoteAudioMute() {
+        isRemoteAudioMuted.toggle()
+        screenShare.isRemoteAudioMuted = isRemoteAudioMuted
+    }
+
     private func handle(_ event: SyncEvent) {
         switch event {
         case .connectionState(let state, let detail):
@@ -461,6 +545,17 @@ public final class AppViewModel: ObservableObject {
             activeTransfers.removeAll { $0.id == id }
             notifications.dismissTransferNotification(id: id)
             lastFeedback = cancelledName != nil ? "Cancelled \(cancelledName!)." : "Transfer cancelled."
+        case .rtcOfferReceived(let from, let offer):
+            let ice = currentIceConfig()
+            lastFeedback = "Incoming screen share from \(from)..."
+            shouldOpenScreenShareWindow = true
+            Task { await screenShare.handleRemoteOffer(offer, iceConfig: ice) }
+        case .rtcAnswerReceived(_, let answer):
+            screenShare.handleRemoteAnswer(answer)
+        case .rtcIceReceived(_, let ice):
+            screenShare.handleRemoteIce(ice)
+        case .screenShareStopped(_, let stop):
+            Task { await screenShare.handleRemoteStop(stop) }
         case .transferFailed(let id, let reason):
             lastNotifiedProgress.removeValue(forKey: id)
             let failedName = activeTransfers.first(where: { $0.id == id })?.fileName ?? "Transfer"
@@ -513,5 +608,9 @@ public final class AppViewModel: ObservableObject {
         }
         return nil
     }
+}
+
+private struct UncheckedTrackBox: @unchecked Sendable {
+    let track: RTCVideoTrack?
 }
 

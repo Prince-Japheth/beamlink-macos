@@ -19,6 +19,13 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$CONTENTS_DIR/Frameworks"
 cp "$ROOT/.build/release/BeamLinkApp" "$MACOS_DIR/BeamLinkApp"
 chmod +x "$MACOS_DIR/BeamLinkApp"
 
+SDK_VER="$(xcrun --sdk macosx --show-sdk-version 2>/dev/null || echo 26.0)"
+if xcrun --find vtool >/dev/null 2>&1; then
+  echo "Stamping LC_BUILD_VERSION minos=14.0 sdk=${SDK_VER} for native Liquid Glass..."
+  xcrun vtool -set-build-version macos 14.0 "$SDK_VER" -replace \
+    -output "$MACOS_DIR/BeamLinkApp" "$MACOS_DIR/BeamLinkApp"
+fi
+
 WEBRTC_FW="$ROOT/.build/artifacts/webrtc/WebRTC/WebRTC.xcframework/macos-x86_64_arm64/WebRTC.framework"
 if [ -d "$WEBRTC_FW" ]; then
   cp -R "$WEBRTC_FW" "$CONTENTS_DIR/Frameworks/WebRTC.framework"
@@ -247,6 +254,10 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
 </dict>
 </plist>
 EOF
+
+plutil -replace DTPlatformName -string "macosx" "$CONTENTS_DIR/Info.plist"
+plutil -replace DTPlatformVersion -string "$SDK_VER" "$CONTENTS_DIR/Info.plist"
+plutil -replace DTSDKName -string "macosx${SDK_VER}" "$CONTENTS_DIR/Info.plist"
 
 SIGN_ID="$(security find-identity -p codesigning 2>/dev/null | grep 'BeamLink Local Dev' | head -n 1 | awk '{print $2}')"
 if [ -n "$SIGN_ID" ]; then

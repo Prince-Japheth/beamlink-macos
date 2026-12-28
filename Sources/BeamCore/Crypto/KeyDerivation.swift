@@ -55,7 +55,7 @@ public enum KeyDerivation {
         let fingerprint = String(SHA256.hash(data: masterSecret).hexString.prefix(8)).uppercased()
 
         return DerivedKeys(
-            channelTopic: "kdeonline-v1-\(topicHex)",
+            channelTopic: "beamlink-v1-\(topicHex)",
             encryptionKey: SymmetricKey(data: encBytes),
             encryptionKeyBytes: encBytes,
             authKey: SymmetricKey(data: macBytes),

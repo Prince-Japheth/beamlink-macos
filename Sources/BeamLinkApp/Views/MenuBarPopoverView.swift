@@ -225,6 +225,18 @@ public struct MenuBarPopoverView: View {
                     )
                 }
             }
+            .background {
+                RoundedRectangle(cornerRadius: 34, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 34, style: .continuous)
+                            .fill(colorScheme == .dark ? Color.black.opacity(0.22) : Color.white.opacity(0.22))
+                    )
+                    .opacity(min(0.96, 0.72 + tintOpacity * 0.7))
+                    .blur(radius: 16)
+                    .padding(-16)
+                    .allowsHitTesting(false)
+            }
         }
     }
 
@@ -580,13 +592,13 @@ public struct MenuBarPopoverView: View {
             ZStack {
                 Circle()
                     .fill(isActive ? activeColor : Color.primary.opacity(0.16))
-                    .frame(width: 42, height: 42)
+                    .frame(width: 44, height: 44)
                 if let iconsax {
-                    IconsaxIcon(iconsax, size: 18)
+                    IconsaxIcon(iconsax, size: 19)
                         .foregroundStyle(isActive ? Color.white : Color.primary)
                 } else if let systemIcon {
                     Image(systemName: systemIcon)
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(isActive ? Color.white : Color.primary)
                 }
             }
@@ -603,8 +615,8 @@ public struct MenuBarPopoverView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Capsule())
     }
@@ -721,13 +733,11 @@ private extension View {
     func beamControlCenterModule<S: Shape>(
         interactive: Bool,
         accentTint: Color? = nil,
-        isDark: Bool = true,
         in shape: S
     ) -> some View {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            let adaptiveTint = accentTint ?? (isDark ? Color.black.opacity(0.16) : Color.white.opacity(0.16))
-            let baseGlass: Glass = Glass.regular.tint(adaptiveTint)
+            let baseGlass: Glass = accentTint.map { Glass.clear.tint($0) } ?? Glass.clear
             let glass = interactive ? baseGlass.interactive() : baseGlass
             self.glassEffect(glass, in: shape)
         } else {

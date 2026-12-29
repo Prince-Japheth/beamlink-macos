@@ -15,9 +15,9 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
     public static let controlChannelLabel = "beamlink-control"
 
     private static let logger = Logger(subsystem: "com.beamlink.macos", category: "WebRTC")
-    private static let minBitrateKbps = 3_000
-    private static let startBitrateKbps = 8_000
-    private static let maxBitrateKbps = 16_000
+    private static let minBitrateKbps = 6_000
+    private static let startBitrateKbps = 14_000
+    private static let maxBitrateKbps = 28_000
 
     private let factory: RTCPeerConnectionFactory
     private let queue = DispatchQueue(label: "com.beamlink.webrtc")
@@ -114,7 +114,7 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
         )
         self.capturer = screenCapturer
         do {
-            try await screenCapturer.start(maxWidth: 1920, fps: 30, captureAudio: captureAudio)
+            try await screenCapturer.start(maxWidth: 2880, fps: 30, captureAudio: captureAudio)
         } catch {
             await stopInternal(sendSignal: false)
             throw error

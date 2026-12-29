@@ -231,7 +231,7 @@ public struct MenuBarPopoverView: View {
                     cornerRadius: 36,
                     material: .hudWindow
                 )
-                .padding(-28)
+                .padding(-12)
                 .allowsHitTesting(false)
             }
         }
@@ -723,74 +723,30 @@ private struct BeamGlassContainer<Content: View>: View {
     }
 }
 
-/// Genuine macOS WindowServer behind-window blur with softly feathered edges.
+/// Genuine macOS WindowServer behind-window blur.
 /// `alphaValue` MUST stay 1.0 — setting alpha < 1.0 disables WindowServer's live blur pass.
 private struct RealBehindWindowBlur: NSViewRepresentable {
     let cornerRadius: CGFloat
     let material: NSVisualEffectView.Material
 
-    func makeNSView(context: Context) -> FeatheredVisualEffectView {
-        let view = FeatheredVisualEffectView()
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
         view.blendingMode = .behindWindow
         view.material = material
         view.state = .active
         view.alphaValue = 1.0
         view.wantsLayer = true
         view.layer?.backgroundColor = nil
-        view.featherRadius = 24
-        view.cornerRadius = cornerRadius
+        view.layer?.cornerRadius = cornerRadius
+        view.layer?.cornerCurve = .continuous
+        view.layer?.masksToBounds = true
         return view
     }
 
-    func updateNSView(_ view: FeatheredVisualEffectView, context: Context) {
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
         view.material = material
         view.alphaValue = 1.0
-        view.cornerRadius = cornerRadius
-    }
-
-    final class FeatheredVisualEffectView: NSVisualEffectView {
-        var featherRadius: CGFloat = 24 { didSet { lastSize = .zero; needsLayout = true } }
-        var cornerRadius: CGFloat = 36 { didSet { lastSize = .zero; needsLayout = true } }
-        private var lastSize: CGSize = .zero
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func layout() {
-            super.layout()
-            let size = bounds.size
-            guard size.width > featherRadius * 2 + 4, size.height > featherRadius * 2 + 4 else { return }
-            if abs(size.width - lastSize.width) > 0.5 || abs(size.height - lastSize.height) > 0.5 {
-                lastSize = size
-                maskImage = makeSoftMask(size: size, feather: featherRadius, cornerRadius: cornerRadius)
-            }
-        }
-
-        private func makeSoftMask(size: CGSize, feather: CGFloat, cornerRadius: CGFloat) -> NSImage {
-            let image = NSImage(size: size, flipped: false) { rect in
-                let steps = 20
-                for i in 0..<steps {
-                    let t = CGFloat(i) / CGFloat(steps - 1) // 0 = outer edge, 1 = inner solid core
-                    let inset = feather * (1.0 - t)
-                    let stepRect = rect.insetBy(dx: inset, dy: inset)
-                    guard stepRect.width > 1, stepRect.height > 1 else { continue }
-                    // Smoothstep falloff for soft feathered perimeter with zero hard edge
-                    let smooth = t * t * (3.0 - 2.0 * t)
-                    let alpha = max(0.01, smooth / CGFloat(steps) * 2.4)
-                    NSColor.black.withAlphaComponent(alpha).setFill()
-                    let r = max(4, cornerRadius - inset * 0.35)
-                    NSBezierPath(roundedRect: stepRect, xRadius: r, yRadius: r).fill()
-                }
-                // Solid inner core
-                let coreRect = rect.insetBy(dx: feather, dy: feather)
-                if coreRect.width > 1, coreRect.height > 1 {
-                    NSColor.black.setFill()
-                    NSBezierPath(roundedRect: coreRect, xRadius: max(8, cornerRadius - feather * 0.35), yRadius: max(8, cornerRadius - feather * 0.35)).fill()
-                }
-                return true
-            }
-            image.isTemplate = false
-            return image
-        }
+        view.layer?.cornerRadius = cornerRadius
     }
 }
 

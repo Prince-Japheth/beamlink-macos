@@ -252,7 +252,7 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
     }
 
-    public func notifyMirrored(title: String, body: String, appName: String, iconPngData: Data? = nil) {
+    public func notifyMirrored(id: String? = nil, title: String, body: String, appName: String, iconPngData: Data? = nil) {
         guard isAppBundle else { return }
         let content = UNMutableNotificationContent()
         content.title = title
@@ -273,8 +273,9 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
                 try? FileManager.default.removeItem(at: tmpURL)
             }
         }
+        let identifier = (id?.isEmpty == false) ? id! : UUID().uuidString
         let req = UNNotificationRequest(
-            identifier: UUID().uuidString,
+            identifier: identifier,
             content: content,
             trigger: nil
         )

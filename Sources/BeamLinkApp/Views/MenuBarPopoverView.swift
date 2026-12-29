@@ -227,13 +227,13 @@ public struct MenuBarPopoverView: View {
             }
             .background {
                 RoundedRectangle(cornerRadius: 34, style: .continuous)
-                    .fill(.regularMaterial)
+                    .fill(.thickMaterial)
                     .overlay(
                         RoundedRectangle(cornerRadius: 34, style: .continuous)
-                            .fill(colorScheme == .dark ? Color.black.opacity(0.12) : Color.white.opacity(0.12))
+                            .fill(colorScheme == .dark ? Color.black.opacity(0.10) : Color.white.opacity(0.10))
                     )
-                    .opacity(min(0.85, 0.46 + tintOpacity * 0.8))
-                    .blur(radius: 12)
+                    .opacity(min(0.88, 0.56 + tintOpacity * 0.7))
+                    .blur(radius: 14)
                     .padding(-4)
                     .allowsHitTesting(false)
             }

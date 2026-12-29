@@ -248,7 +248,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         var topY: CGFloat
         if anchorToStatusButton, let btnRect = buttonScreenRect {
             originX = btnRect.midX - targetSize.width / 2
-            topY = min(btnRect.minY, visibleFrame.maxY)
+            topY = btnRect.minY
         } else {
             originX = panel.frame.origin.x
             topY = panel.frame.maxY

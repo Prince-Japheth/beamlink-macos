@@ -31,7 +31,6 @@ public struct PairingView: View {
                         }
                     }
                     .controlSize(.small)
-                    .help("Ring paired device")
                 }
             }
             .padding(.horizontal, 12)
@@ -100,17 +99,14 @@ public struct PairingView: View {
                             viewModel.copyPairingCode()
                         }
                         .disabled(viewModel.pairingCode.isEmpty)
-                        .help("Copy pairing code to clipboard")
 
                         Button("Rotate Key") {
                             viewModel.rotatePairingKey()
                         }
-                        .help("Generate a new encryption key (requires re-pairing)")
 
                         Button("Unpair", role: .destructive) {
                             viewModel.unpair()
                         }
-                        .help("Remove paired key from this Mac")
                     }
                     .controlSize(.small)
                 }
@@ -134,7 +130,6 @@ public struct PairingView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(pasteCodeInput.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .help("Pair using the entered Android code")
                 }
             }
 

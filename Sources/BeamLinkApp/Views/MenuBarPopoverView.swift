@@ -726,8 +726,8 @@ private extension View {
     ) -> some View {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            let adaptiveTint = accentTint ?? (isDark ? Color.black.opacity(0.30) : Color.white.opacity(0.30))
-            let baseGlass: Glass = Glass.clear.tint(adaptiveTint)
+            let adaptiveTint = accentTint ?? (isDark ? Color.black.opacity(0.16) : Color.white.opacity(0.16))
+            let baseGlass: Glass = Glass.regular.tint(adaptiveTint)
             let glass = interactive ? baseGlass.interactive() : baseGlass
             self.glassEffect(glass, in: shape)
         } else {

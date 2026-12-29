@@ -201,7 +201,6 @@ public struct MenuBarPopoverView: View {
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .help("Open Pairing & Settings")
                     .beamControlCenterModule(
                         interactive: true,
                         in: Capsule()
@@ -219,7 +218,6 @@ public struct MenuBarPopoverView: View {
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .help("Quit BeamLink")
                     .beamControlCenterModule(
                         interactive: true,
                         in: Capsule()
@@ -400,7 +398,6 @@ public struct MenuBarPopoverView: View {
                 viewModel.stopRinging()
             }
             .controlSize(.small)
-            .help("Stop ping ringtone")
         }
     }
 
@@ -484,7 +481,6 @@ public struct MenuBarPopoverView: View {
                         viewModel.stopAndSendVoiceTalk()
                     }
             )
-            .beamTooltip("Hold to speak, release to play on phone")
     }
 
     private func screenShareRow(modular: Bool) -> some View {
@@ -639,7 +635,6 @@ public struct MenuBarPopoverView: View {
             )
         }
         .buttonStyle(.plain)
-        .help(help)
         .beamControlCenterModule(
             interactive: true,
             accentTint: isActive ? activeColor.opacity(0.24) : nil,
@@ -671,7 +666,6 @@ public struct MenuBarPopoverView: View {
                 label.contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .help(help)
             .beamGlassSurface(
                 style: glassStyle,
                 tintOpacity: tintOpacity,
@@ -688,7 +682,6 @@ public struct MenuBarPopoverView: View {
                     .contentShape(shape)
             }
             .buttonStyle(.plain)
-            .help(help)
         }
     }
 

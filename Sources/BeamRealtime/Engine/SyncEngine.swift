@@ -15,6 +15,9 @@ public enum SyncEvent: Sendable {
     case clipboardTextReceived(from: String, text: String, hash: String, forceNotify: Bool)
     case clipboardRequested(from: String)
     case notificationMirrorReceived(from: String, payload: NotificationMirrorPayload)
+    case fileListRequested(from: String, payload: FileListRequestPayload)
+    case fileListReceived(from: String, payload: FileListResponsePayload)
+    case fileDownloadRequested(from: String, payload: FileDownloadRequestPayload)
     case transferStarted(TransferRecord)
     case transferProgress(id: String, bytes: Int64, total: Int64)
     case transferCompleted(CompletedIncomingTransfer, from: String)
@@ -173,6 +176,18 @@ public actor SyncEngine {
 
     public func sendClipboardRequest() async {
         try? await sendControl(.clipRequest(ClipRequestPayload()))
+    }
+
+    public func sendFileListRequest(path: String) async {
+        try? await sendControl(.fileListReq(FileListRequestPayload(path: path)))
+    }
+
+    public func sendFileListResponse(_ payload: FileListResponsePayload) async {
+        try? await sendControl(.fileListRes(payload))
+    }
+
+    public func sendFileDownloadRequest(path: String) async {
+        try? await sendControl(.fileDownloadReq(FileDownloadRequestPayload(path: path)))
     }
 
     public func sendClipboardText(_ text: String, forceNotify: Bool = false) async {
@@ -497,6 +512,12 @@ public actor SyncEngine {
             continuation.yield(.clipboardRequested(from: senderName))
         case .notificationMirror(let payload):
             continuation.yield(.notificationMirrorReceived(from: senderName, payload: payload))
+        case .fileListReq(let payload):
+            continuation.yield(.fileListRequested(from: senderName, payload: payload))
+        case .fileListRes(let payload):
+            continuation.yield(.fileListReceived(from: senderName, payload: payload))
+        case .fileDownloadReq(let payload):
+            continuation.yield(.fileDownloadRequested(from: senderName, payload: payload))
         case .transferInit(let initPayload):
             do {
                 _ = try await receiver.beginTransfer(initPayload, maxBytes: preferences.maxTransferBytes)

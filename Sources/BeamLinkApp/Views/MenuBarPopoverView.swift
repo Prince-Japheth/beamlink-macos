@@ -127,38 +127,45 @@ public struct MenuBarPopoverView: View {
                     screenShareRow(modular: true)
                 }
 
-                // Auto-sync row (Clipboard + Notifications side-by-side)
-                HStack(spacing: 10) {
-                    Toggle("Clipboard", isOn: Binding(
-                        get: { viewModel.preferences.autoSyncEnabled },
-                        set: { viewModel.toggleAutoSync($0) }
-                    ))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .font(.subheadline.weight(.medium))
+                // Auto-sync row (Clipboard + Notifications side-by-side with clear section label)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Auto-sync")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 14)
 
-                    Spacer(minLength: 4)
+                    HStack(spacing: 10) {
+                        Toggle("Clipboard", isOn: Binding(
+                            get: { viewModel.preferences.autoSyncEnabled },
+                            set: { viewModel.toggleAutoSync($0) }
+                        ))
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .font(.subheadline.weight(.medium))
 
-                    Toggle("Notifications", isOn: Binding(
-                        get: { viewModel.preferences.syncNotifications },
-                        set: {
-                            viewModel.preferences.syncNotifications = $0
-                            viewModel.savePreferences()
-                        }
-                    ))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .font(.subheadline.weight(.medium))
+                        Spacer(minLength: 4)
+
+                        Toggle("Notifications", isOn: Binding(
+                            get: { viewModel.preferences.syncNotifications },
+                            set: {
+                                viewModel.preferences.syncNotifications = $0
+                                viewModel.savePreferences()
+                            }
+                        ))
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .font(.subheadline.weight(.medium))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .frame(maxWidth: .infinity)
+                    .beamGlassSurface(
+                        style: glassStyle,
+                        tintOpacity: tintOpacity,
+                        interactive: true,
+                        in: Capsule()
+                    )
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .frame(maxWidth: .infinity)
-                .beamGlassSurface(
-                    style: glassStyle,
-                    tintOpacity: tintOpacity,
-                    interactive: true,
-                    in: Capsule()
-                )
 
                 // Conditional Transfers & Feedback squircle card
                 if hasTransfersOrFeedback {
@@ -284,27 +291,33 @@ public struct MenuBarPopoverView: View {
                 screenShareRow(modular: false)
             }
 
-            HStack(spacing: 10) {
-                Toggle("Clipboard", isOn: Binding(
-                    get: { viewModel.preferences.autoSyncEnabled },
-                    set: { viewModel.toggleAutoSync($0) }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .font(.subheadline)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Auto-sync")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
 
-                Spacer(minLength: 4)
+                HStack(spacing: 10) {
+                    Toggle("Clipboard", isOn: Binding(
+                        get: { viewModel.preferences.autoSyncEnabled },
+                        set: { viewModel.toggleAutoSync($0) }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(.subheadline)
 
-                Toggle("Notifications", isOn: Binding(
-                    get: { viewModel.preferences.syncNotifications },
-                    set: {
-                        viewModel.preferences.syncNotifications = $0
-                        viewModel.savePreferences()
-                    }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .font(.subheadline)
+                    Spacer(minLength: 4)
+
+                    Toggle("Notifications", isOn: Binding(
+                        get: { viewModel.preferences.syncNotifications },
+                        set: {
+                            viewModel.preferences.syncNotifications = $0
+                            viewModel.savePreferences()
+                        }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(.subheadline)
+                }
             }
 
             if !viewModel.activeTransfers.isEmpty || !viewModel.recentTransfers.isEmpty {

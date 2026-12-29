@@ -110,17 +110,19 @@ public struct MenuBarPopoverView: View {
                         }
                     }
 
-                    actionPill(
-                        title: "Send File",
-                        icon: "send-2",
-                        help: "Choose a file or media to send",
-                        modular: true
-                    ) {
-                        onClosePanel()
-                        viewModel.pickAndSendFile()
-                    }
+                    HStack(spacing: 8) {
+                        actionPill(
+                            title: "Send File",
+                            icon: "send-2",
+                            help: "Choose a file or media to send",
+                            modular: true
+                        ) {
+                            onClosePanel()
+                            viewModel.pickAndSendFile()
+                        }
 
-                    holdToTalkButton(modular: true)
+                        holdToTalkButton(modular: true)
+                    }
 
                     screenShareRow(modular: true)
                 }
@@ -249,17 +251,19 @@ public struct MenuBarPopoverView: View {
                     }
                 }
 
-                actionPill(
-                    title: "Send File",
-                    icon: "send-2",
-                    help: "Choose a file or media to send",
-                    modular: false
-                ) {
-                    onClosePanel()
-                    viewModel.pickAndSendFile()
-                }
+                HStack(spacing: 8) {
+                    actionPill(
+                        title: "Send File",
+                        icon: "send-2",
+                        help: "Choose a file or media to send",
+                        modular: false
+                    ) {
+                        onClosePanel()
+                        viewModel.pickAndSendFile()
+                    }
 
-                holdToTalkButton(modular: false)
+                    holdToTalkButton(modular: false)
+                }
 
                 screenShareRow(modular: false)
             }
@@ -387,7 +391,7 @@ public struct MenuBarPopoverView: View {
     private func holdToTalkButton(modular: Bool) -> some View {
         let isRec = viewModel.isVoiceRecording
         let label = isRec
-            ? "Release to Send (\(viewModel.voiceElapsedSeconds)s)"
+            ? "Release (\(viewModel.voiceElapsedSeconds)s)"
             : "Hold to Talk"
         return HStack(spacing: 6) {
             Image(systemName: isRec ? "waveform" : "mic.fill")

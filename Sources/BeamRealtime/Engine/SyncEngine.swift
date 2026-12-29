@@ -14,6 +14,7 @@ public enum SyncEvent: Sendable {
     case pongReceived(from: String, message: String)
     case clipboardTextReceived(from: String, text: String, hash: String, forceNotify: Bool)
     case clipboardRequested(from: String)
+    case notificationMirrorReceived(from: String, payload: NotificationMirrorPayload)
     case transferStarted(TransferRecord)
     case transferProgress(id: String, bytes: Int64, total: Int64)
     case transferCompleted(CompletedIncomingTransfer, from: String)
@@ -494,6 +495,8 @@ public actor SyncEngine {
             ))
         case .clipRequest:
             continuation.yield(.clipboardRequested(from: senderName))
+        case .notificationMirror(let payload):
+            continuation.yield(.notificationMirrorReceived(from: senderName, payload: payload))
         case .transferInit(let initPayload):
             do {
                 _ = try await receiver.beginTransfer(initPayload, maxBytes: preferences.maxTransferBytes)

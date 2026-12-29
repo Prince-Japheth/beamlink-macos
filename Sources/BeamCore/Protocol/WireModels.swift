@@ -147,6 +147,56 @@ public struct NotificationMirrorPayload: Codable, Sendable, Equatable {
     }
 }
 
+public struct RemoteFileEntry: Codable, Sendable, Equatable, Identifiable {
+    public var id: String { path }
+    public let name: String
+    public let path: String
+    public let isDir: Bool
+    public let sizeBytes: Int64
+
+    public init(name: String, path: String, isDir: Bool, sizeBytes: Int64 = 0) {
+        self.name = name
+        self.path = path
+        self.isDir = isDir
+        self.sizeBytes = sizeBytes
+    }
+}
+
+public struct FileListRequestPayload: Codable, Sendable, Equatable {
+    public var type: String = "file_list_req"
+    public let requestId: String
+    public let path: String
+
+    public init(requestId: String = UUID().uuidString.lowercased(), path: String = "") {
+        self.requestId = requestId
+        self.path = path
+    }
+}
+
+public struct FileListResponsePayload: Codable, Sendable, Equatable {
+    public var type: String = "file_list_res"
+    public let requestId: String
+    public let path: String
+    public let entries: [RemoteFileEntry]
+    public let error: String?
+
+    public init(requestId: String, path: String, entries: [RemoteFileEntry], error: String? = nil) {
+        self.requestId = requestId
+        self.path = path
+        self.entries = entries
+        self.error = error
+    }
+}
+
+public struct FileDownloadRequestPayload: Codable, Sendable, Equatable {
+    public var type: String = "file_download_req"
+    public let path: String
+
+    public init(path: String) {
+        self.path = path
+    }
+}
+
 public struct TransferInitPayload: Codable, Sendable, Equatable {
     public var type: String = "transfer_init"
     public let transferId: String
@@ -326,6 +376,9 @@ public enum ControlMessage: Sendable, Equatable {
     case clipText(ClipTextPayload)
     case clipRequest(ClipRequestPayload)
     case notificationMirror(NotificationMirrorPayload)
+    case fileListReq(FileListRequestPayload)
+    case fileListRes(FileListResponsePayload)
+    case fileDownloadReq(FileDownloadRequestPayload)
     case transferInit(TransferInitPayload)
     case transferAck(TransferAckPayload)
     case transferComplete(TransferCompletePayload)
@@ -349,6 +402,9 @@ public enum ControlMessage: Sendable, Equatable {
         case .clipText(let p): return try encoder.encode(p)
         case .clipRequest(let p): return try encoder.encode(p)
         case .notificationMirror(let p): return try encoder.encode(p)
+        case .fileListReq(let p): return try encoder.encode(p)
+        case .fileListRes(let p): return try encoder.encode(p)
+        case .fileDownloadReq(let p): return try encoder.encode(p)
         case .transferInit(let p): return try encoder.encode(p)
         case .transferAck(let p): return try encoder.encode(p)
         case .transferComplete(let p): return try encoder.encode(p)
@@ -371,6 +427,9 @@ public enum ControlMessage: Sendable, Equatable {
         case "clip_text": return .clipText(try decoder.decode(ClipTextPayload.self, from: data))
         case "clip_request": return .clipRequest(try decoder.decode(ClipRequestPayload.self, from: data))
         case "notification_mirror": return .notificationMirror(try decoder.decode(NotificationMirrorPayload.self, from: data))
+        case "file_list_req": return .fileListReq(try decoder.decode(FileListRequestPayload.self, from: data))
+        case "file_list_res": return .fileListRes(try decoder.decode(FileListResponsePayload.self, from: data))
+        case "file_download_req": return .fileDownloadReq(try decoder.decode(FileDownloadRequestPayload.self, from: data))
         case "transfer_init": return .transferInit(try decoder.decode(TransferInitPayload.self, from: data))
         case "transfer_ack": return .transferAck(try decoder.decode(TransferAckPayload.self, from: data))
         case "transfer_complete": return .transferComplete(try decoder.decode(TransferCompletePayload.self, from: data))

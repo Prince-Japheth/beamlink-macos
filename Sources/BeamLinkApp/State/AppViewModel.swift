@@ -703,6 +703,11 @@ public final class AppViewModel: ObservableObject {
             } else {
                 lastFeedback = "\(from) requested clipboard, but Mac clipboard is empty."
             }
+        case .notificationMirrorReceived(_, let payload):
+            guard preferences.syncNotifications else { return }
+            let title = payload.title.isEmpty ? payload.appName : "\(payload.appName) • \(payload.title)"
+            let body = payload.body.isEmpty ? payload.title : payload.body
+            notifications.notify(title: title, body: body, sound: false)
         case .transferStarted(let record):
             activeTransfers.removeAll { $0.id == record.id }
             activeTransfers.insert(record, at: 0)

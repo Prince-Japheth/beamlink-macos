@@ -122,6 +122,10 @@ public struct SettingsView: View {
                     get: { viewModel.preferences.syncFiles },
                     set: { viewModel.preferences.syncFiles = $0; viewModel.savePreferences() }
                 ))
+                Toggle("Sync phone notifications", isOn: Binding(
+                    get: { viewModel.preferences.syncNotifications },
+                    set: { viewModel.preferences.syncNotifications = $0; viewModel.savePreferences() }
+                ))
                 Stepper(
                     "Max auto-sync file size: \(viewModel.preferences.maxAutoSyncMB) MB",
                     value: Binding(

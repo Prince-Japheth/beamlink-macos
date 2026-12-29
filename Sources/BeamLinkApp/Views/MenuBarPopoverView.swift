@@ -46,7 +46,13 @@ public struct MenuBarPopoverView: View {
     }
 
     public var body: some View {
-        unifiedCardLayout
+        Group {
+            if useModularGlass {
+                modularControlCenterLayout
+            } else {
+                unifiedCardLayout
+            }
+        }
             .frame(width: 340)
             .fixedSize(horizontal: true, vertical: true)
             .padding(32)

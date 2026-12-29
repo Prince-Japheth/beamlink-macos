@@ -29,6 +29,10 @@ public final class AppViewModel: ObservableObject {
     @Published public var isRemoteAudioMuted: Bool = false
     @Published public var shouldOpenScreenShareWindow: Bool = false
     @Published public var lastFeedback: String?
+    @Published public var remoteFilePath: String = ""
+    @Published public var remoteFileEntries: [RemoteFileEntry] = []
+    @Published public var remoteFileError: String?
+    @Published public var isLoadingRemoteFiles: Bool = false
 
     public var onOpenPanelRequested: (() -> Void)?
     public let voiceTalk = VoiceTalkManager()
@@ -515,6 +519,90 @@ public final class AppViewModel: ObservableObject {
         isVoicePlaying = false
     }
 
+    public func browseRemoteFiles(path: String) {
+        isLoadingRemoteFiles = true
+        remoteFileError = nil
+        remoteFilePath = path
+        Task { [weak self] in
+            await self?.engine.sendFileListRequest(path: path)
+        }
+    }
+
+    public func navigateRemoteFilesUp() {
+        guard !remoteFilePath.isEmpty else { return }
+        let parent = (remoteFilePath as NSString).deletingLastPathComponent
+        browseRemoteFiles(path: parent == "/" || parent == "." ? "" : parent)
+    }
+
+    public func downloadRemoteFile(_ entry: RemoteFileEntry) {
+        lastFeedback = "Requesting \(entry.name)..."
+        Task { [weak self] in
+            await self?.engine.sendFileDownloadRequest(path: entry.path)
+        }
+    }
+
+    private static let allowedLocalRoots: [URL] = {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser.standardizedFileURL
+        return [
+            home.appendingPathComponent("Downloads"),
+            home.appendingPathComponent("Desktop"),
+            home.appendingPathComponent("Documents"),
+            home.appendingPathComponent("Pictures"),
+            home.appendingPathComponent("Movies"),
+            home
+        ].map { $0.standardizedFileURL }
+    }()
+
+    private static func isAllowedLocalPath(_ url: URL) -> Bool {
+        let target = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let home = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().standardizedFileURL.path
+        return target == home || target.hasPrefix(home + "/")
+    }
+
+    private func buildLocalFileListResponse(request: FileListRequestPayload) -> FileListResponsePayload {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser.standardizedFileURL
+        if request.path.isEmpty {
+            let roots = ["Downloads", "Desktop", "Documents", "Pictures", "Movies"].compactMap { name -> RemoteFileEntry? in
+                let url = home.appendingPathComponent(name)
+                var isDir: ObjCBool = false
+                guard fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else { return nil }
+                return RemoteFileEntry(name: name, path: url.path, isDir: true, sizeBytes: 0)
+            }
+            return FileListResponsePayload(requestId: request.requestId, path: "", entries: roots)
+        }
+
+        let dirURL = URL(fileURLWithPath: request.path).standardizedFileURL
+        guard Self.isAllowedLocalPath(dirURL) else {
+            return FileListResponsePayload(requestId: request.requestId, path: request.path, entries: [], error: "Access denied outside Home folder.")
+        }
+        do {
+            let urls = try fm.contentsOfDirectory(
+                at: dirURL,
+                includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
+                options: [.skipsHiddenFiles]
+            )
+            let entries = urls.compactMap { url -> RemoteFileEntry? in
+                guard let vals = try? url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey]) else { return nil }
+                return RemoteFileEntry(
+                    name: url.lastPathComponent,
+                    path: url.path,
+                    isDir: vals.isDirectory ?? false,
+                    sizeBytes: Int64(vals.fileSize ?? 0)
+                )
+            }
+            .sorted { a, b in
+                if a.isDir != b.isDir { return a.isDir && !b.isDir }
+                return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+            }
+            .prefix(200)
+            return FileListResponsePayload(requestId: request.requestId, path: dirURL.path, entries: Array(entries))
+        } catch {
+            return FileListResponsePayload(requestId: request.requestId, path: request.path, entries: [], error: error.localizedDescription)
+        }
+    }
+
     private func currentIceConfig() -> IceServerConfig {
         IceServerConfig(
             turnUrl: preferences.turnUrl,
@@ -709,6 +797,33 @@ public final class AppViewModel: ObservableObject {
             let body = payload.body.isEmpty ? payload.title : payload.body
             let iconData = payload.appIconBase64.flatMap { Data(base64Encoded: $0) }
             notifications.notify(title: title, body: body, sound: false, iconPngData: iconData)
+        case .fileListRequested(_, let payload):
+            let response = buildLocalFileListResponse(request: payload)
+            Task { [weak self] in
+                await self?.engine.sendFileListResponse(response)
+            }
+        case .fileListReceived(_, let payload):
+            isLoadingRemoteFiles = false
+            remoteFilePath = payload.path
+            remoteFileEntries = payload.entries
+            remoteFileError = payload.error
+        case .fileDownloadRequested(_, let payload):
+            let url = URL(fileURLWithPath: payload.path).standardizedFileURL
+            guard Self.isAllowedLocalPath(url), FileManager.default.fileExists(atPath: url.path) else {
+                lastFeedback = "Denied remote file request."
+                return
+            }
+            let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            lastFeedback = "Sending \(url.lastPathComponent)..."
+            Task { [weak self] in
+                try? await self?.engine.sendFile(
+                    fileURL: url,
+                    kind: mime.hasPrefix("image/") || mime.hasPrefix("video/") ? .shareMedia : .shareFile,
+                    fileName: url.lastPathComponent,
+                    mimeType: mime,
+                    putInClipboard: false
+                )
+            }
         case .transferStarted(let record):
             activeTransfers.removeAll { $0.id == record.id }
             activeTransfers.insert(record, at: 0)
@@ -742,7 +857,7 @@ public final class AppViewModel: ObservableObject {
                let text = try? String(contentsOf: completed.fileURL, encoding: .utf8) {
                 clipboardWriter.writeText(text)
                 preview = text
-            } else if completed.putInClipboard {
+            } else if completed.putInClipboard || completed.mimeType.hasPrefix("image/") {
                 if completed.mimeType.hasPrefix("image/") {
                     clipboardWriter.writeImage(fileURL: completed.fileURL)
                 } else {

@@ -91,6 +91,37 @@ final class BeamLinkAppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+private struct CenterSettingsWindowAccessor: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        CenteringView()
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class CenteringView: NSView {
+        private weak var centeredWindow: NSWindow?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, window !== centeredWindow else { return }
+            centeredWindow = window
+            DispatchQueue.main.async { [weak window] in
+                guard let window else { return }
+                let mouse = NSEvent.mouseLocation
+                let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main
+                guard let visible = screen?.visibleFrame else {
+                    window.center()
+                    return
+                }
+                let size = window.frame.size
+                let originX = visible.origin.x + floor((visible.width - size.width) / 2.0)
+                let originY = visible.origin.y + floor((visible.height - size.height) / 2.0)
+                window.setFrameOrigin(NSPoint(x: originX, y: originY))
+            }
+        }
+    }
+}
+
 @main
 struct BeamLinkApp: App {
     @NSApplicationDelegateAdaptor(BeamLinkAppDelegate.self) private var appDelegate
@@ -99,6 +130,7 @@ struct BeamLinkApp: App {
         Settings {
             SettingsWindowView(viewModel: appDelegate.viewModel)
                 .frame(width: 560, height: 520)
+                .background(CenterSettingsWindowAccessor())
         }
     }
 }

@@ -172,7 +172,7 @@ private final class ControllableVideoContainer: NSView, RTCVideoViewDelegate {
     private var pendingScrollPoint: (Double, Double)?
     private var lastScrollDispatchTime: TimeInterval = 0
     private var scrollFlushWorkItem: DispatchWorkItem?
-    private let scrollIntervalSeconds: TimeInterval = 0.095
+    private let scrollIntervalSeconds: TimeInterval = 0.060
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -349,7 +349,7 @@ private final class ControllableVideoContainer: NSView, RTCVideoViewDelegate {
             onControl?(RemoteControlEvent(kind: "tap", x: x2, y: y2))
         } else {
             let elapsedMs = (CACurrentMediaTime() - dragStartTime) * 1000.0
-            let durationMs = min(130.0, max(55.0, elapsedMs * 0.65))
+            let durationMs = min(95.0, max(35.0, elapsedMs * 0.55))
             onControl?(RemoteControlEvent(kind: "swipe", x: start.x, y: start.y, x2: x2, y2: y2, dx: durationMs))
         }
     }
@@ -400,7 +400,7 @@ private final class ControllableVideoContainer: NSView, RTCVideoViewDelegate {
             y: y1,
             x2: pt.0,
             y2: y2,
-            dx: 85.0
+            dx: 55.0
         ))
     }
 }

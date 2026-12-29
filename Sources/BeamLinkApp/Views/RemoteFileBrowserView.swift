@@ -54,12 +54,32 @@ public struct RemoteFileBrowserView: View {
                 ProgressView("Loading Android files...")
                 Spacer()
             } else if let err = viewModel.remoteFileError {
-                ContentUnavailableView(
-                    "Couldn't Open Folder",
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(err)
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if Self.isPermissionError(err) {
+                    let folder = Self.folderName(from: err, fallbackPath: viewModel.remoteFilePath)
+                    ContentUnavailableView {
+                        Label("Permission Required", systemImage: "lock.fill")
+                    } description: {
+                        Text("Allow File Access for “\(folder)” in BeamLink on your Android phone (Finish Setup › Allow File Access), then click Request Permission.")
+                    } actions: {
+                        Button("Request Permission") {
+                            viewModel.browseRemoteFiles(path: viewModel.remoteFilePath)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ContentUnavailableView {
+                        Label("Couldn't Open Folder", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(err)
+                    } actions: {
+                        Button("Retry") {
+                            viewModel.browseRemoteFiles(path: viewModel.remoteFilePath)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             } else if viewModel.remoteFileEntries.isEmpty {
                 ContentUnavailableView(
                     "Empty Folder",
@@ -111,5 +131,26 @@ public struct RemoteFileBrowserView: View {
                 viewModel.browseRemoteFiles(path: "")
             }
         }
+    }
+
+    private static func isPermissionError(_ message: String) -> Bool {
+        let lower = message.lowercased()
+        return message.hasPrefix("__PERMISSION_DENIED__:")
+            || message.hasPrefix("__PERMISSION_PROMPT__:")
+            || lower.contains("don't have permission")
+            || lower.contains("don’t have permission")
+            || lower.contains("no permission")
+            || lower.contains("permission denied")
+            || lower.contains("operation not permitted")
+            || lower.contains("access denied")
+    }
+
+    private static func folderName(from message: String, fallbackPath: String) -> String {
+        if message.hasPrefix("__PERMISSION_DENIED__:") || message.hasPrefix("__PERMISSION_PROMPT__:") {
+            let name = message.split(separator: ":", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
+            if !name.isEmpty { return name }
+        }
+        let last = URL(fileURLWithPath: fallbackPath).lastPathComponent
+        return last.isEmpty ? "folder" : last
     }
 }

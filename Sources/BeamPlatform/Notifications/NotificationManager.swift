@@ -10,6 +10,12 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
     public static let mirrorCategoryId = "BEAMLINK_MIRROR_NOTIF"
     public static let mirrorOpenPhoneActionId = "OPEN_PHONE_SCREEN"
     public static let mirrorDismissActionId = "DISMISS_MIRROR"
+    public static let callNotificationId = "beamlink-incoming-call"
+    public static let callCategoryId = "BEAMLINK_CALL"
+    public static let callAnswerActionId = "CALL_ANSWER"
+    public static let callRejectActionId = "CALL_REJECT"
+    public static let smsCategoryId = "BEAMLINK_SMS"
+    public static let smsReplyActionId = "SMS_REPLY"
 
     private let isAppBundle: Bool
     private var ringTimer: Timer?
@@ -18,6 +24,8 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
     public var onStopRingRequested: (@Sendable () -> Void)?
     public var onOpenPanelRequested: (@Sendable () -> Void)?
     public var onOpenMirroredNotification: (@Sendable () -> Void)?
+    public var onCallActionRequested: (@Sendable (String) -> Void)?
+    public var onSmsReplyRequested: (@Sendable (String, String) -> Void)?
 
     public override init() {
         self.isAppBundle = Bundle.main.bundleURL.pathExtension.lowercased() == "app"
@@ -111,7 +119,36 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
             intentIdentifiers: [],
             options: []
         )
-        center.setNotificationCategories([pingCategory, mirrorCategory])
+        let answerCallAction = UNNotificationAction(
+            identifier: Self.callAnswerActionId,
+            title: "Answer",
+            options: [.foreground]
+        )
+        let rejectCallAction = UNNotificationAction(
+            identifier: Self.callRejectActionId,
+            title: "Decline",
+            options: [.destructive]
+        )
+        let callCategory = UNNotificationCategory(
+            identifier: Self.callCategoryId,
+            actions: [answerCallAction, rejectCallAction],
+            intentIdentifiers: [],
+            options: [.customDismissAction]
+        )
+        let replySmsAction = UNTextInputNotificationAction(
+            identifier: Self.smsReplyActionId,
+            title: "Reply",
+            options: [],
+            textInputButtonTitle: "Send",
+            textInputPlaceholder: "Reply to SMS…"
+        )
+        let smsCategory = UNNotificationCategory(
+            identifier: Self.smsCategoryId,
+            actions: [replySmsAction, dismissMirrorAction],
+            intentIdentifiers: [],
+            options: []
+        )
+        center.setNotificationCategories([pingCategory, mirrorCategory, callCategory, smsCategory])
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
@@ -148,6 +185,19 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         if req.identifier == Self.pingNotificationId {
             stopRinging()
             onStopRingRequested?()
+        } else if response.actionIdentifier == Self.callAnswerActionId {
+            clearIncomingCallNotification()
+            onCallActionRequested?("answer")
+        } else if response.actionIdentifier == Self.callRejectActionId {
+            clearIncomingCallNotification()
+            onCallActionRequested?("reject")
+        } else if response.actionIdentifier == Self.smsReplyActionId,
+                  let textResponse = response as? UNTextInputNotificationResponse,
+                  let sender = req.content.userInfo["smsSender"] as? String {
+            let reply = textResponse.userText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !reply.isEmpty {
+                onSmsReplyRequested?(sender, reply)
+            }
         } else if response.actionIdentifier == Self.mirrorDismissActionId {
             // User dismissed the mirrored alert — no action needed.
         } else if req.content.userInfo["isMirrored"] as? Bool == true ||
@@ -160,6 +210,46 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
             onOpenPanelRequested?()
         }
         completionHandler()
+    }
+
+    public func showIncomingCallNotification(caller: String, number: String) {
+        guard isAppBundle else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Incoming Call"
+        content.body = caller.isEmpty ? (number.isEmpty ? "Unknown Caller" : number) : (number.isEmpty ? caller : "\(caller) (\(number))")
+        content.categoryIdentifier = Self.callCategoryId
+        content.interruptionLevel = .timeSensitive
+        content.sound = .default
+        let req = UNNotificationRequest(
+            identifier: Self.callNotificationId,
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
+    }
+
+    public func clearIncomingCallNotification() {
+        guard isAppBundle else { return }
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [Self.callNotificationId])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.callNotificationId])
+    }
+
+    public func showSmsNotification(id: String, sender: String, contactName: String?, body: String) {
+        guard isAppBundle else { return }
+        let content = UNMutableNotificationContent()
+        let display = (contactName?.isEmpty == false) ? contactName! : (sender.isEmpty ? "SMS" : sender)
+        content.title = "SMS • \(display)"
+        content.body = body
+        content.categoryIdentifier = Self.smsCategoryId
+        content.userInfo = ["smsSender": sender]
+        content.sound = .default
+        let req = UNNotificationRequest(
+            identifier: "sms-\(id)",
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
     }
 
     public func notifyMirrored(title: String, body: String, appName: String, iconPngData: Data? = nil) {

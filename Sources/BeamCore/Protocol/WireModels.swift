@@ -126,6 +126,7 @@ public struct NotificationMirrorPayload: Codable, Sendable, Equatable {
     public let title: String
     public let body: String
     public let postTs: Int64
+    public let appIconBase64: String?
 
     public init(
         id: String = UUID().uuidString.lowercased(),
@@ -133,7 +134,8 @@ public struct NotificationMirrorPayload: Codable, Sendable, Equatable {
         packageName: String,
         title: String,
         body: String,
-        postTs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+        postTs: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
+        appIconBase64: String? = nil
     ) {
         self.id = id
         self.appName = appName
@@ -141,6 +143,7 @@ public struct NotificationMirrorPayload: Codable, Sendable, Equatable {
         self.title = title
         self.body = body
         self.postTs = postTs
+        self.appIconBase64 = appIconBase64
     }
 }
 

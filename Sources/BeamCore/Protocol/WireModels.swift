@@ -118,6 +118,32 @@ public struct ClipRequestPayload: Codable, Sendable, Equatable {
     }
 }
 
+public struct NotificationMirrorPayload: Codable, Sendable, Equatable {
+    public var type: String = "notification_mirror"
+    public let id: String
+    public let appName: String
+    public let packageName: String
+    public let title: String
+    public let body: String
+    public let postTs: Int64
+
+    public init(
+        id: String = UUID().uuidString.lowercased(),
+        appName: String,
+        packageName: String,
+        title: String,
+        body: String,
+        postTs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) {
+        self.id = id
+        self.appName = appName
+        self.packageName = packageName
+        self.title = title
+        self.body = body
+        self.postTs = postTs
+    }
+}
+
 public struct TransferInitPayload: Codable, Sendable, Equatable {
     public var type: String = "transfer_init"
     public let transferId: String
@@ -296,6 +322,7 @@ public enum ControlMessage: Sendable, Equatable {
     case pong(PongPayload)
     case clipText(ClipTextPayload)
     case clipRequest(ClipRequestPayload)
+    case notificationMirror(NotificationMirrorPayload)
     case transferInit(TransferInitPayload)
     case transferAck(TransferAckPayload)
     case transferComplete(TransferCompletePayload)
@@ -318,6 +345,7 @@ public enum ControlMessage: Sendable, Equatable {
         case .pong(let p): return try encoder.encode(p)
         case .clipText(let p): return try encoder.encode(p)
         case .clipRequest(let p): return try encoder.encode(p)
+        case .notificationMirror(let p): return try encoder.encode(p)
         case .transferInit(let p): return try encoder.encode(p)
         case .transferAck(let p): return try encoder.encode(p)
         case .transferComplete(let p): return try encoder.encode(p)
@@ -339,6 +367,7 @@ public enum ControlMessage: Sendable, Equatable {
         case "pong": return .pong(try decoder.decode(PongPayload.self, from: data))
         case "clip_text": return .clipText(try decoder.decode(ClipTextPayload.self, from: data))
         case "clip_request": return .clipRequest(try decoder.decode(ClipRequestPayload.self, from: data))
+        case "notification_mirror": return .notificationMirror(try decoder.decode(NotificationMirrorPayload.self, from: data))
         case "transfer_init": return .transferInit(try decoder.decode(TransferInitPayload.self, from: data))
         case "transfer_ack": return .transferAck(try decoder.decode(TransferAckPayload.self, from: data))
         case "transfer_complete": return .transferComplete(try decoder.decode(TransferCompletePayload.self, from: data))

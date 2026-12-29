@@ -32,11 +32,22 @@ public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate
         self.onStopped = onStopped
     }
 
-    public func start(maxWidth: Int = 1920, fps: Int = 30, captureAudio: Bool = true) async throws {
+    public func start(
+        maxWidth: Int = 1920,
+        fps: Int = 30,
+        captureAudio: Bool = true,
+        targetDisplayID: CGDirectDisplayID? = nil
+    ) async throws {
         silentPacketStreak = 0
         capturedFrameCount = 0
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let display = content.displays.first else {
+        let display: SCDisplay?
+        if let targetDisplayID {
+            display = content.displays.first { $0.displayID == targetDisplayID } ?? content.displays.first
+        } else {
+            display = content.displays.first
+        }
+        guard let display else {
             throw NSError(
                 domain: "MacScreenCapturer",
                 code: -1,

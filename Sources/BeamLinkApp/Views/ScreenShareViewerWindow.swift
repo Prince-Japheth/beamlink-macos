@@ -83,7 +83,6 @@ public struct ScreenShareViewerWindow: View {
                     closeViewer()
                 }
                 .controlSize(.small)
-                .help("Stop screen share session")
             }
             .padding(.horizontal, 8)
             .frame(height: 38)

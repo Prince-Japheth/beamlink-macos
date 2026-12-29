@@ -50,6 +50,7 @@ public enum TransferKind: String, Codable, Sendable {
     case clipboardTextLarge = "clipboard_text_large"
     case shareMedia = "share_media"
     case shareFile = "share_file"
+    case voiceNote = "voice_note"
 }
 
 public struct HelloPayload: Codable, Sendable, Equatable {

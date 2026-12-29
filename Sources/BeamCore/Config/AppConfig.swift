@@ -75,6 +75,7 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
     public var syncText: Bool
     public var syncImages: Bool
     public var syncFiles: Bool
+    public var syncNotifications: Bool
     public var maxAutoSyncMB: Int
     public var maxTransferMB: Int
     public var downloadsFolderPath: String
@@ -91,6 +92,7 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
         syncText: Bool = true,
         syncImages: Bool = false,
         syncFiles: Bool = true,
+        syncNotifications: Bool = false,
         maxAutoSyncMB: Int = 25,
         maxTransferMB: Int = 250,
         downloadsFolderPath: String = SyncPreferences.defaultDownloadsPath,
@@ -106,6 +108,7 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
         self.syncText = syncText
         self.syncImages = syncImages
         self.syncFiles = syncFiles
+        self.syncNotifications = syncNotifications
         self.maxAutoSyncMB = maxAutoSyncMB
         self.maxTransferMB = maxTransferMB
         self.downloadsFolderPath = downloadsFolderPath
@@ -124,6 +127,7 @@ public struct SyncPreferences: Codable, Sendable, Equatable {
         syncText = try c.decodeIfPresent(Bool.self, forKey: .syncText) ?? true
         syncImages = try c.decodeIfPresent(Bool.self, forKey: .syncImages) ?? false
         syncFiles = try c.decodeIfPresent(Bool.self, forKey: .syncFiles) ?? true
+        syncNotifications = try c.decodeIfPresent(Bool.self, forKey: .syncNotifications) ?? false
         maxAutoSyncMB = try c.decodeIfPresent(Int.self, forKey: .maxAutoSyncMB) ?? 25
         maxTransferMB = try c.decodeIfPresent(Int.self, forKey: .maxTransferMB) ?? 250
         downloadsFolderPath = try c.decodeIfPresent(String.self, forKey: .downloadsFolderPath) ?? Self.defaultDownloadsPath

@@ -48,6 +48,7 @@ public struct RemoteFileBrowserView: View {
                     systemImage: "iphone.slash",
                     description: Text("Connect your Android phone to browse its files.")
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if viewModel.isLoadingRemoteFiles {
                 Spacer()
                 ProgressView("Loading Android files...")
@@ -58,12 +59,14 @@ public struct RemoteFileBrowserView: View {
                     systemImage: "exclamationmark.triangle",
                     description: Text(err)
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if viewModel.remoteFileEntries.isEmpty {
                 ContentUnavailableView(
                     "Empty Folder",
                     systemImage: "folder",
                     description: Text("No files found here.")
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(viewModel.remoteFileEntries) { entry in
                     HStack(spacing: 10) {

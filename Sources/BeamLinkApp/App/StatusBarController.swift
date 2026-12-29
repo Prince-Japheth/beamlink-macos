@@ -161,6 +161,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         if let window = settingsWindow {
             centerWindowOnActiveScreen(window)
         }
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
@@ -197,8 +198,13 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        if let win = notification.object as? NSWindow, win === screenShareWindow {
+        guard let win = notification.object as? NSWindow else { return }
+        if win === screenShareWindow {
             if settingsWindow?.isVisible != true {
+                NSApp.setActivationPolicy(.accessory)
+            }
+        } else if win === settingsWindow {
+            if screenShareWindow?.isVisible != true {
                 NSApp.setActivationPolicy(.accessory)
             }
         }

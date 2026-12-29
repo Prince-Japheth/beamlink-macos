@@ -109,11 +109,25 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         completionHandler()
     }
 
-    public func notify(title: String, body: String, sound: Bool = false) {
+    public func notify(title: String, body: String, sound: Bool = false, iconPngData: Data? = nil) {
         guard isAppBundle else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
+        if let iconPngData, !iconPngData.isEmpty {
+            let tmpURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("beamlink-appicon-\(UUID().uuidString.lowercased()).png")
+            if (try? iconPngData.write(to: tmpURL, options: .atomic)) != nil,
+               let attachment = try? UNNotificationAttachment(
+                   identifier: "app-icon",
+                   url: tmpURL,
+                   options: [UNNotificationAttachmentOptionsTypeHintKey: "public.png"]
+               ) {
+                content.attachments = [attachment]
+            } else {
+                try? FileManager.default.removeItem(at: tmpURL)
+            }
+        }
         if sound {
             content.sound = .default
         }

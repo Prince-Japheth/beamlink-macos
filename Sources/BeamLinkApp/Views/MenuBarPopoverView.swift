@@ -229,7 +229,7 @@ public struct MenuBarPopoverView: View {
             .background {
                 RealBehindWindowBlur(
                     cornerRadius: 36,
-                    material: .underWindowBackground
+                    material: .hudWindow
                 )
                 .padding(-28)
                 .allowsHitTesting(false)

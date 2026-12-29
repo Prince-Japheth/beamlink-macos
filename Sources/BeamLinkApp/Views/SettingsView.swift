@@ -27,6 +27,14 @@ public struct SettingsWindowView: View {
                     }
                 }
 
+            RemoteFileBrowserView(viewModel: viewModel)
+                .tabItem {
+                    HStack(spacing: 4) {
+                        IconsaxIcon("folder-open", size: 14)
+                        Text("Files")
+                    }
+                }
+
             SettingsView(viewModel: viewModel)
                 .tabItem {
                     HStack(spacing: 4) {

@@ -7,6 +7,7 @@ public struct MenuBarPopoverView: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var viewModel: AppViewModel
     public var onOpenSettings: () -> Void
+    public var onOpenAbout: () -> Void
     public var onOpenScreenShare: () -> Void
     public var onClosePanel: () -> Void
     public var onContentSizeChanged: () -> Void
@@ -14,12 +15,14 @@ public struct MenuBarPopoverView: View {
     public init(
         viewModel: AppViewModel,
         onOpenSettings: @escaping () -> Void = {},
+        onOpenAbout: @escaping () -> Void = {},
         onOpenScreenShare: @escaping () -> Void = {},
         onClosePanel: @escaping () -> Void = {},
         onContentSizeChanged: @escaping () -> Void = {}
     ) {
         self.viewModel = viewModel
         self.onOpenSettings = onOpenSettings
+        self.onOpenAbout = onOpenAbout
         self.onOpenScreenShare = onOpenScreenShare
         self.onClosePanel = onClosePanel
         self.onContentSizeChanged = onContentSizeChanged
@@ -214,12 +217,29 @@ public struct MenuBarPopoverView: View {
                     )
 
                     Button {
+                        onOpenAbout()
+                    } label: {
+                        Text("About")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 11)
+                            .frame(minHeight: 46)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .beamControlCenterModule(
+                        interactive: true,
+                        in: Capsule()
+                    )
+
+                    Button {
                         NSApplication.shared.terminate(nil)
                     } label: {
                         Text("Quit")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
-                            .padding(.horizontal, 22)
+                            .padding(.horizontal, 16)
                             .padding(.vertical, 11)
                             .frame(minHeight: 46)
                             .contentShape(Capsule())
@@ -341,6 +361,13 @@ public struct MenuBarPopoverView: View {
                 }
                 .buttonStyle(.link)
                 Spacer()
+                Button("About") {
+                    onOpenAbout()
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                Text("•")
+                    .foregroundStyle(.tertiary)
                 Button("Quit") {
                     NSApplication.shared.terminate(nil)
                 }

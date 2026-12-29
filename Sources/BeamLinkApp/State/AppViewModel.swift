@@ -563,7 +563,7 @@ public final class AppViewModel: ObservableObject {
         ].map { $0.standardizedFileURL }
     }()
 
-    private static func isAllowedLocalPath(_ url: URL) -> Bool {
+    nonisolated private static func isAllowedLocalPath(_ url: URL) -> Bool {
         let target = url.resolvingSymlinksInPath().standardizedFileURL.path
         let home = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().standardizedFileURL.path
         return target == home || target.hasPrefix(home + "/")
@@ -603,7 +603,7 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
-    private func buildLocalFileListResponse(request: FileListRequestPayload) -> FileListResponsePayload {
+    nonisolated private static func buildLocalFileListResponse(request: FileListRequestPayload) -> FileListResponsePayload {
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser.standardizedFileURL
         if request.path.isEmpty {
@@ -684,6 +684,20 @@ public final class AppViewModel: ObservableObject {
             }
         }
         screenShare.onControlEvent = { [weak self] event in
+            if event.kind == "portrait_display" {
+                let w = Int(event.dx.rounded())
+                let h = Int(event.dy.rounded())
+                Task { [weak self] in
+                    await self?.screenShare.setPortraitMode(width: w > 0 ? w : 720, height: h > 0 ? h : 1600)
+                }
+                return
+            }
+            if event.kind == "landscape_display" {
+                Task { [weak self] in
+                    await self?.screenShare.clearPortraitMode()
+                }
+                return
+            }
             MacInputInjector.handle(event)
             if event.kind == "tap" {
                 DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + 0.15) { [weak self] in
@@ -845,12 +859,16 @@ public final class AppViewModel: ObservableObject {
             let iconData = payload.appIconBase64.flatMap { Data(base64Encoded: $0) }
             notifications.notify(title: title, body: body, sound: false, iconPngData: iconData)
         case .fileListRequested(_, let payload):
-            let folderName = URL(fileURLWithPath: payload.path).lastPathComponent
+            let isExplicitPermissionRequest = payload.path.hasPrefix("__REQUEST_PERM__:")
+            let actualPath = isExplicitPermissionRequest
+                ? String(payload.path.dropFirst("__REQUEST_PERM__:".count))
+                : payload.path
+            let folderName = URL(fileURLWithPath: actualPath).lastPathComponent
             let displayName = folderName.isEmpty ? "Mac" : folderName
             let finishedLock = NSLock()
             var finished = false
             // If listing blocks > 0.6s on macOS TCC folder permission prompt, notify Android immediately
-            if !payload.path.isEmpty {
+            if !actualPath.isEmpty {
                 DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.6) { [weak self] in
                     finishedLock.lock()
                     let stillRunning = !finished
@@ -858,7 +876,7 @@ public final class AppViewModel: ObservableObject {
                     guard stillRunning else { return }
                     let promptPayload = FileListResponsePayload(
                         requestId: payload.requestId,
-                        path: payload.path,
+                        path: actualPath,
                         entries: [],
                         error: "__PERMISSION_PROMPT__:\(displayName)"
                     )
@@ -867,12 +885,24 @@ public final class AppViewModel: ObservableObject {
                     }
                 }
             }
+            let normalizedReq = FileListRequestPayload(requestId: payload.requestId, path: actualPath)
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self else { return }
-                let response = self.buildLocalFileListResponse(request: payload)
+                let response = Self.buildLocalFileListResponse(request: normalizedReq)
                 finishedLock.lock()
                 finished = true
                 finishedLock.unlock()
+                if isExplicitPermissionRequest,
+                   let err = response.error,
+                   err.hasPrefix("__PERMISSION_DENIED__:") {
+                    DispatchQueue.main.async { [weak self] in
+                        self?.openFilesPrivacySettings()
+                        self?.notifications.notify(
+                            title: "Folder Permission Needed",
+                            body: "Enable “\(displayName)” for BeamLink in System Settings › Privacy & Security › Files and Folders.",
+                            sound: true
+                        )
+                    }
+                }
                 Task { [weak self] in
                     await self?.engine.sendFileListResponse(response)
                 }

@@ -54,7 +54,7 @@ public final class VoiceTalkManager: NSObject, ObservableObject {
             isRecording = true
 
             tickTimer?.invalidate()
-            tickTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self, self.isRecording, let start = self.recordStartDate else { return }
                     let elapsed = Date().timeIntervalSince(start)
@@ -66,6 +66,8 @@ public final class VoiceTalkManager: NSObject, ObservableObject {
                     }
                 }
             }
+            RunLoop.main.add(timer, forMode: .common)
+            tickTimer = timer
             return true
         } catch {
             try? FileManager.default.removeItem(at: tempURL)

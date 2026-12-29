@@ -49,7 +49,6 @@ public struct TransferListView: View {
                     .font(.caption)
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
-                    .help("Clear recent transfer history")
                 }
                 ForEach(viewModel.recentTransfers.prefix(5)) { item in
                     HStack(spacing: 6) {

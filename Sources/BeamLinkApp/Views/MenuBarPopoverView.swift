@@ -1,5 +1,7 @@
+import AppKit
 import BeamCore
 import BeamPlatform
+import CoreImage
 import SwiftUI
 
 public struct MenuBarPopoverView: View {
@@ -74,7 +76,6 @@ public struct MenuBarPopoverView: View {
                 }
                 .padding(16)
                 .beamControlCenterModule(
-                    tintOpacity: tintOpacity,
                     interactive: false,
                     in: RoundedRectangle(cornerRadius: 28, style: .continuous)
                 )
@@ -86,7 +87,6 @@ public struct MenuBarPopoverView: View {
                         .padding(.vertical, 13)
                         .frame(maxWidth: .infinity, minHeight: 54)
                         .beamControlCenterModule(
-                            tintOpacity: tintOpacity,
                             interactive: true,
                             accentTint: .red.opacity(0.30),
                             in: Capsule()
@@ -132,42 +132,39 @@ public struct MenuBarPopoverView: View {
                     screenShareRow(modular: true)
                 }
 
-                // Auto-sync thick rounded module (Control Center Display/Sound silhouette)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Auto-sync")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                // Auto-sync thick pill (restored full labels side-by-side)
+                HStack(spacing: 8) {
+                    Toggle("Auto-sync clipboard", isOn: Binding(
+                        get: { viewModel.preferences.autoSyncEnabled },
+                        set: { viewModel.toggleAutoSync($0) }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.9)
 
-                    HStack(spacing: 10) {
-                        Toggle("Clipboard", isOn: Binding(
-                            get: { viewModel.preferences.autoSyncEnabled },
-                            set: { viewModel.toggleAutoSync($0) }
-                        ))
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .font(.subheadline.weight(.medium))
+                    Spacer(minLength: 4)
 
-                        Spacer(minLength: 4)
-
-                        Toggle("Notifications", isOn: Binding(
-                            get: { viewModel.preferences.syncNotifications },
-                            set: {
-                                viewModel.preferences.syncNotifications = $0
-                                viewModel.savePreferences()
-                            }
-                        ))
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .font(.subheadline.weight(.medium))
-                    }
+                    Toggle("Sync notifications", isOn: Binding(
+                        get: { viewModel.preferences.syncNotifications },
+                        set: {
+                            viewModel.preferences.syncNotifications = $0
+                            viewModel.savePreferences()
+                        }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.9)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 13)
-                .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: 52)
                 .beamControlCenterModule(
-                    tintOpacity: tintOpacity,
                     interactive: true,
-                    in: RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    in: Capsule()
                 )
 
                 // Conditional Transfers & Feedback squircle module
@@ -186,7 +183,6 @@ public struct MenuBarPopoverView: View {
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .beamControlCenterModule(
-                        tintOpacity: tintOpacity,
                         interactive: false,
                         in: RoundedRectangle(cornerRadius: 26, style: .continuous)
                     )
@@ -209,7 +205,6 @@ public struct MenuBarPopoverView: View {
                     .buttonStyle(.plain)
                     .help("Open Pairing & Settings")
                     .beamControlCenterModule(
-                        tintOpacity: tintOpacity,
                         interactive: true,
                         in: Capsule()
                     )
@@ -228,11 +223,15 @@ public struct MenuBarPopoverView: View {
                     .buttonStyle(.plain)
                     .help("Quit BeamLink")
                     .beamControlCenterModule(
-                        tintOpacity: tintOpacity,
                         interactive: true,
                         in: Capsule()
                     )
                 }
+            }
+            .background {
+                FeatheredControlCenterBackdrop(tintOpacity: tintOpacity)
+                    .padding(-26)
+                    .allowsHitTesting(false)
             }
         }
     }
@@ -292,33 +291,31 @@ public struct MenuBarPopoverView: View {
                 screenShareRow(modular: false)
             }
 
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Auto-sync")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Toggle("Auto-sync clipboard", isOn: Binding(
+                    get: { viewModel.preferences.autoSyncEnabled },
+                    set: { viewModel.toggleAutoSync($0) }
+                ))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .font(.system(size: 12, weight: .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.88)
 
-                HStack(spacing: 10) {
-                    Toggle("Clipboard", isOn: Binding(
-                        get: { viewModel.preferences.autoSyncEnabled },
-                        set: { viewModel.toggleAutoSync($0) }
-                    ))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .font(.subheadline)
+                Spacer(minLength: 4)
 
-                    Spacer(minLength: 4)
-
-                    Toggle("Notifications", isOn: Binding(
-                        get: { viewModel.preferences.syncNotifications },
-                        set: {
-                            viewModel.preferences.syncNotifications = $0
-                            viewModel.savePreferences()
-                        }
-                    ))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .font(.subheadline)
-                }
+                Toggle("Sync notifications", isOn: Binding(
+                    get: { viewModel.preferences.syncNotifications },
+                    set: {
+                        viewModel.preferences.syncNotifications = $0
+                        viewModel.savePreferences()
+                    }
+                ))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .font(.system(size: 12, weight: .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.88)
             }
 
             if !viewModel.activeTransfers.isEmpty || !viewModel.recentTransfers.isEmpty {
@@ -448,7 +445,6 @@ public struct MenuBarPopoverView: View {
                     activeColor: .red
                 )
                 .beamControlCenterModule(
-                    tintOpacity: tintOpacity,
                     interactive: true,
                     accentTint: isRec ? Color.red.opacity(0.24) : nil,
                     in: Capsule()
@@ -646,7 +642,6 @@ public struct MenuBarPopoverView: View {
         .buttonStyle(.plain)
         .help(help)
         .beamControlCenterModule(
-            tintOpacity: tintOpacity,
             interactive: true,
             accentTint: isActive ? activeColor.opacity(0.24) : nil,
             in: Capsule()
@@ -729,40 +724,130 @@ private struct BeamGlassContainer<Content: View>: View {
     }
 }
 
+/// Softly feathered behind-window blur/tint backdrop shared across the entire
+/// modular Control Center container so individual pills stay pure clear glass.
+private struct FeatheredControlCenterBackdrop: NSViewRepresentable {
+    let tintOpacity: Double
+
+    func makeNSView(context: Context) -> FeatheredBackdropNSView {
+        let view = FeatheredBackdropNSView()
+        view.updateTintOpacity(tintOpacity)
+        return view
+    }
+
+    func updateNSView(_ nsView: FeatheredBackdropNSView, context: Context) {
+        nsView.updateTintOpacity(tintOpacity)
+    }
+
+    final class FeatheredBackdropNSView: NSVisualEffectView {
+        private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+        private var lastMaskSize: CGSize = .zero
+
+        override var isFlipped: Bool { true }
+
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            material = .underWindowBackground
+            blendingMode = .behindWindow
+            state = .active
+            wantsLayer = true
+            layer?.masksToBounds = false
+        }
+
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
+
+        func updateTintOpacity(_ tintOpacity: Double) {
+            alphaValue = CGFloat(min(0.90, max(0.35, 0.52 + tintOpacity * 1.05)))
+        }
+
+        override func layout() {
+            super.layout()
+            let size = bounds.size
+            guard size.width > 64, size.height > 64 else { return }
+            if abs(size.width - lastMaskSize.width) > 0.5 || abs(size.height - lastMaskSize.height) > 0.5 {
+                lastMaskSize = size
+                maskImage = makeFeatheredMask(size: size)
+            }
+        }
+
+        private func makeFeatheredMask(size: CGSize) -> NSImage? {
+            let w = Int(ceil(size.width))
+            let h = Int(ceil(size.height))
+            let pad: CGFloat = 26
+            let coreRect = CGRect(
+                x: pad,
+                y: pad,
+                width: max(0, CGFloat(w) - pad * 2),
+                height: max(0, CGFloat(h) - pad * 2)
+            )
+            guard coreRect.width > 1, coreRect.height > 1 else { return nil }
+
+            let colorSpace = CGColorSpaceCreateDeviceRGB()
+            guard let ctx = CGContext(
+                data: nil,
+                width: w,
+                height: h,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: colorSpace,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else {
+                return nil
+            }
+            ctx.clear(CGRect(x: 0, y: 0, width: w, height: h))
+            let path = CGPath(roundedRect: coreRect, cornerWidth: 34, cornerHeight: 34, transform: nil)
+            ctx.addPath(path)
+            ctx.setFillColor(CGColor(gray: 0, alpha: 1))
+            ctx.fillPath()
+
+            guard let sharp = ctx.makeImage(),
+                  let blur = CIFilter(name: "CIGaussianBlur") else {
+                return nil
+            }
+            let input = CIImage(cgImage: sharp)
+            blur.setValue(input, forKey: kCIInputImageKey)
+            blur.setValue(10.0, forKey: kCIInputRadiusKey)
+            let cropRect = CGRect(x: 0, y: 0, width: w, height: h)
+            guard let output = blur.outputImage?.cropped(to: cropRect),
+                  let cgBlurred = Self.ciContext.createCGImage(output, from: cropRect) else {
+                return nil
+            }
+            let img = NSImage(cgImage: cgBlurred, size: size)
+            img.isTemplate = false
+            return img
+        }
+    }
+}
+
 private extension View {
-    /// Thick Control Center module: pure untinted `.clear` Liquid Glass shell outside,
-    /// frosted blur + adaptive legibility tint inside the content-hosting container.
+    /// Pure crystal-clear Liquid Glass module — blur and tint live on the shared
+    /// FeatheredControlCenterBackdrop behind the whole container instead of per pill.
     @ViewBuilder
     func beamControlCenterModule<S: Shape>(
-        tintOpacity: Double,
         interactive: Bool,
         accentTint: Color? = nil,
         in shape: S
     ) -> some View {
-        let contentBackdrop = ZStack {
-            shape.fill(.ultraThinMaterial).opacity(0.42)
-            shape.fill(
-                accentTint ?? Color(nsColor: .windowBackgroundColor).opacity(0.14 + tintOpacity * 0.85)
-            )
-        }
-        .allowsHitTesting(false)
-
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            let glass: Glass = interactive ? Glass.clear.interactive() : Glass.clear
-            self
-                .background(contentBackdrop)
-                .clipShape(shape)
-                .glassEffect(glass, in: shape)
+            let baseGlass: Glass = accentTint.map { Glass.clear.tint($0) } ?? Glass.clear
+            let glass = interactive ? baseGlass.interactive() : baseGlass
+            self.glassEffect(glass, in: shape)
         } else {
             self
-                .background(contentBackdrop)
+                .background(accentTint ?? Color.primary.opacity(0.08), in: shape)
                 .overlay(shape.stroke(Color.primary.opacity(0.14), lineWidth: 1))
                 .clipShape(shape)
         }
         #else
         self
-            .background(contentBackdrop)
+            .background(accentTint ?? Color.primary.opacity(0.08), in: shape)
             .overlay(shape.stroke(Color.primary.opacity(0.14), lineWidth: 1))
             .clipShape(shape)
         #endif

@@ -53,7 +53,7 @@ public struct MenuBarPopoverView: View {
                 unifiedCardLayout
             }
         }
-            .frame(width: 340)
+        .frame(width: useModularGlass ? 360 : 340)
             .fixedSize(horizontal: true, vertical: true)
             .padding(32)
             .onChange(of: layoutTrigger) { _, _ in
@@ -64,64 +64,63 @@ public struct MenuBarPopoverView: View {
     // MARK: - Floating Control Center Modules (macOS 26/27 Liquid Glass)
 
     private var modularControlCenterLayout: some View {
-        BeamGlassContainer(spacing: 10) {
-            VStack(spacing: 10) {
-                // Header + Paired Devices squircle card
+        BeamGlassContainer(spacing: 12) {
+            VStack(spacing: 12) {
+                // Header + Paired Devices squircle module
                 VStack(alignment: .leading, spacing: 10) {
                     headerSection
                     Divider()
                     devicesSection(isGlass: true)
                 }
-                .padding(14)
-                .beamGlassSurface(
-                    style: glassStyle,
+                .padding(16)
+                .beamControlCenterModule(
                     tintOpacity: tintOpacity,
                     interactive: false,
-                    in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: 28, style: .continuous)
                 )
 
                 // Conditional Ringing capsule
                 if viewModel.isRinging {
                     ringingBanner
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .beamGlassSurface(
-                            style: glassStyle,
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 13)
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .beamControlCenterModule(
                             tintOpacity: tintOpacity,
                             interactive: true,
-                            accentTint: .red.opacity(0.28),
+                            accentTint: .red.opacity(0.30),
                             in: Capsule()
                         )
                 }
 
-                // Floating action capsules (Control Center Wi-Fi / Bluetooth / AirDrop silhouette)
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        actionPill(
-                            title: "Send Clipboard",
-                            icon: "clipboard-export",
-                            help: "Send current Mac clipboard to paired device",
-                            modular: true
+                // 2x3 Thick Control Center Action Capsules
+                VStack(spacing: 10) {
+                    HStack(spacing: 10) {
+                        controlCenterPill(
+                            title: "Send Clip",
+                            subtitle: "To phone",
+                            iconsax: "clipboard-export",
+                            help: "Send current Mac clipboard to paired device"
                         ) {
                             viewModel.sendClipboardNow()
                         }
 
-                        actionPill(
-                            title: "Get Phone Clip",
-                            icon: "received",
-                            help: "Pull the latest clipboard item from your Android phone",
-                            modular: true
+                        controlCenterPill(
+                            title: "Phone Clip",
+                            subtitle: "Pull latest",
+                            iconsax: "received",
+                            help: "Pull the latest clipboard item from your Android phone"
                         ) {
                             viewModel.requestPhoneClipboard()
                         }
                     }
 
-                    HStack(spacing: 8) {
-                        actionPill(
+                    HStack(spacing: 10) {
+                        controlCenterPill(
                             title: "Send File",
-                            icon: "send-2",
-                            help: "Choose a file or media to send",
-                            modular: true
+                            subtitle: "Pick media",
+                            iconsax: "send-2",
+                            help: "Choose a file or media to send"
                         ) {
                             onClosePanel()
                             viewModel.pickAndSendFile()
@@ -133,12 +132,11 @@ public struct MenuBarPopoverView: View {
                     screenShareRow(modular: true)
                 }
 
-                // Auto-sync row (Clipboard + Notifications side-by-side with clear section label)
-                VStack(alignment: .leading, spacing: 5) {
+                // Auto-sync thick rounded module (Control Center Display/Sound silhouette)
+                VStack(alignment: .leading, spacing: 8) {
                     Text("Auto-sync")
-                        .font(.caption.weight(.semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 14)
 
                     HStack(spacing: 10) {
                         Toggle("Clipboard", isOn: Binding(
@@ -162,18 +160,17 @@ public struct MenuBarPopoverView: View {
                         .controlSize(.small)
                         .font(.subheadline.weight(.medium))
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .frame(maxWidth: .infinity)
-                    .beamGlassSurface(
-                        style: glassStyle,
-                        tintOpacity: tintOpacity,
-                        interactive: true,
-                        in: Capsule()
-                    )
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 13)
+                .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+                .beamControlCenterModule(
+                    tintOpacity: tintOpacity,
+                    interactive: true,
+                    in: RoundedRectangle(cornerRadius: 26, style: .continuous)
+                )
 
-                // Conditional Transfers & Feedback squircle card
+                // Conditional Transfers & Feedback squircle module
                 if hasTransfersOrFeedback {
                     VStack(alignment: .leading, spacing: 8) {
                         if !viewModel.activeTransfers.isEmpty || !viewModel.recentTransfers.isEmpty {
@@ -186,34 +183,32 @@ public struct MenuBarPopoverView: View {
                                 .lineLimit(2)
                         }
                     }
-                    .padding(14)
+                    .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .beamGlassSurface(
-                        style: glassStyle,
+                    .beamControlCenterModule(
                         tintOpacity: tintOpacity,
                         interactive: false,
-                        in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: 26, style: .continuous)
                     )
                 }
 
-                // Footer action capsules
-                HStack(spacing: 8) {
+                // Thick Footer Capsules
+                HStack(spacing: 10) {
                     Button {
                         onOpenSettings()
                     } label: {
                         HStack(spacing: 6) {
                             IconsaxIcon("setting-2", size: 14)
                             Text("Pairing & Settings")
-                                .font(.subheadline.weight(.medium))
+                                .font(.subheadline.weight(.semibold))
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .padding(.vertical, 11)
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .help("Open Pairing & Settings")
-                    .beamGlassSurface(
-                        style: glassStyle,
+                    .beamControlCenterModule(
                         tintOpacity: tintOpacity,
                         interactive: true,
                         in: Capsule()
@@ -223,16 +218,16 @@ public struct MenuBarPopoverView: View {
                         NSApplication.shared.terminate(nil)
                     } label: {
                         Text("Quit")
-                            .font(.subheadline.weight(.medium))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 8)
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 11)
+                            .frame(minHeight: 46)
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .help("Quit BeamLink")
-                    .beamGlassSurface(
-                        style: glassStyle,
+                    .beamControlCenterModule(
                         tintOpacity: tintOpacity,
                         interactive: true,
                         in: Capsule()
@@ -441,40 +436,44 @@ public struct MenuBarPopoverView: View {
 
     private func holdToTalkButton(modular: Bool) -> some View {
         let isRec = viewModel.isVoiceRecording
-        let label = isRec
-            ? "Release (\(viewModel.voiceElapsedSeconds)s)"
-            : "Hold to Talk"
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        let content = HStack(spacing: 6) {
-            Image(systemName: isRec ? "waveform" : "mic.fill")
-                .font(.system(size: 13, weight: .semibold))
-            Text(label)
-                .font(.subheadline.weight(.medium))
-                .lineLimit(1)
-        }
-        .foregroundStyle(isRec ? Color.white : Color.primary)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, modular ? 9 : 7)
-        .padding(.horizontal, 8)
-
-        let styled: AnyView = if modular {
-            AnyView(
-                content
-                    .background(isRec ? Color.red : Color.clear, in: Capsule())
-                    .contentShape(Capsule())
-                    .beamGlassSurface(
-                        style: isRec ? .off : glassStyle,
-                        tintOpacity: tintOpacity,
-                        interactive: true,
-                        in: Capsule()
-                    )
+        let styled: AnyView
+        if modular {
+            styled = AnyView(
+                controlCenterPillContent(
+                    title: isRec ? "Release" : "Hold to Talk",
+                    subtitle: isRec ? "\(viewModel.voiceElapsedSeconds)s" : "Hold & speak",
+                    iconsax: nil,
+                    systemIcon: isRec ? "waveform" : "mic.fill",
+                    isActive: isRec,
+                    activeColor: .red
+                )
+                .beamControlCenterModule(
+                    tintOpacity: tintOpacity,
+                    interactive: true,
+                    accentTint: isRec ? Color.red.opacity(0.24) : nil,
+                    in: Capsule()
+                )
             )
         } else {
-            AnyView(
-                content
-                    .background(isRec ? Color.red : Color.primary.opacity(0.08), in: shape)
-                    .overlay(shape.stroke(isRec ? Color.red.opacity(0.4) : Color.primary.opacity(0.18), lineWidth: 1))
-                    .contentShape(shape)
+            let label = isRec
+                ? "Release (\(viewModel.voiceElapsedSeconds)s)"
+                : "Hold to Talk"
+            let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+            styled = AnyView(
+                HStack(spacing: 6) {
+                    Image(systemName: isRec ? "waveform" : "mic.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(label)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(isRec ? Color.white : Color.primary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 7)
+                .padding(.horizontal, 8)
+                .background(isRec ? Color.red : Color.primary.opacity(0.08), in: shape)
+                .overlay(shape.stroke(isRec ? Color.red.opacity(0.4) : Color.primary.opacity(0.18), lineWidth: 1))
+                .contentShape(shape)
             )
         }
 
@@ -494,47 +493,164 @@ public struct MenuBarPopoverView: View {
     }
 
     private func screenShareRow(modular: Bool) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: modular ? 10 : 8) {
             if viewModel.screenShareRole == .sharing {
-                actionPill(
-                    title: "Stop Screen Share",
-                    icon: "close-circle",
-                    help: "Stop sharing Mac screen",
-                    modular: modular,
-                    accentTint: .red.opacity(0.28)
-                ) {
-                    viewModel.stopScreenShare()
+                if modular {
+                    controlCenterPill(
+                        title: "Stop Share",
+                        subtitle: "Streaming",
+                        iconsax: "close-circle",
+                        help: "Stop sharing Mac screen",
+                        isActive: true,
+                        activeColor: .red
+                    ) {
+                        viewModel.stopScreenShare()
+                    }
+                } else {
+                    actionPill(
+                        title: "Stop Screen Share",
+                        icon: "close-circle",
+                        help: "Stop sharing Mac screen",
+                        modular: false,
+                        accentTint: .red.opacity(0.28)
+                    ) {
+                        viewModel.stopScreenShare()
+                    }
                 }
             } else if viewModel.screenShareRole == .viewing {
-                actionPill(
-                    title: "Open Screen Viewer",
-                    icon: "monitor",
-                    help: "Open live Android screen viewer",
-                    modular: modular,
-                    accentTint: .accentColor.opacity(0.28)
-                ) {
-                    onOpenScreenShare()
+                if modular {
+                    controlCenterPill(
+                        title: "Open Viewer",
+                        subtitle: "Live now",
+                        iconsax: "monitor",
+                        help: "Open live Android screen viewer",
+                        isActive: true,
+                        activeColor: .accentColor
+                    ) {
+                        onOpenScreenShare()
+                    }
+                } else {
+                    actionPill(
+                        title: "Open Screen Viewer",
+                        icon: "monitor",
+                        help: "Open live Android screen viewer",
+                        modular: false,
+                        accentTint: .accentColor.opacity(0.28)
+                    ) {
+                        onOpenScreenShare()
+                    }
                 }
             } else {
-                actionPill(
-                    title: "Share Screen",
-                    icon: "monitor",
-                    help: "Stream Mac screen & system audio to Android",
-                    modular: modular
-                ) {
-                    viewModel.startScreenShare()
-                }
+                if modular {
+                    controlCenterPill(
+                        title: "Share Screen",
+                        subtitle: "Mac → Phone",
+                        iconsax: "monitor",
+                        help: "Stream Mac screen & system audio to Android"
+                    ) {
+                        viewModel.startScreenShare()
+                    }
 
-                actionPill(
-                    title: "View Android",
-                    icon: "mobile",
-                    help: "Request your Android phone to share its screen",
-                    modular: modular
-                ) {
-                    viewModel.requestAndroidScreenShare()
+                    controlCenterPill(
+                        title: "View Phone",
+                        subtitle: "Phone → Mac",
+                        iconsax: "mobile",
+                        help: "Request your Android phone to share its screen"
+                    ) {
+                        viewModel.requestAndroidScreenShare()
+                    }
+                } else {
+                    actionPill(
+                        title: "Share Screen",
+                        icon: "monitor",
+                        help: "Stream Mac screen & system audio to Android",
+                        modular: false
+                    ) {
+                        viewModel.startScreenShare()
+                    }
+
+                    actionPill(
+                        title: "View Android",
+                        icon: "mobile",
+                        help: "Request your Android phone to share its screen",
+                        modular: false
+                    ) {
+                        viewModel.requestAndroidScreenShare()
+                    }
                 }
             }
         }
+    }
+
+    private func controlCenterPillContent(
+        title: String,
+        subtitle: String,
+        iconsax: String?,
+        systemIcon: String? = nil,
+        isActive: Bool = false,
+        activeColor: Color = .accentColor
+    ) -> some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(isActive ? activeColor : Color.primary.opacity(0.14))
+                    .frame(width: 34, height: 34)
+                if let iconsax {
+                    IconsaxIcon(iconsax, size: 15)
+                        .foregroundStyle(isActive ? Color.white : Color.primary)
+                } else if let systemIcon {
+                    Image(systemName: systemIcon)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(isActive ? Color.white : Color.primary)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+        .contentShape(Capsule())
+    }
+
+    private func controlCenterPill(
+        title: String,
+        subtitle: String,
+        iconsax: String?,
+        systemIcon: String? = nil,
+        help: String,
+        isActive: Bool = false,
+        activeColor: Color = .accentColor,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            controlCenterPillContent(
+                title: title,
+                subtitle: subtitle,
+                iconsax: iconsax,
+                systemIcon: systemIcon,
+                isActive: isActive,
+                activeColor: activeColor
+            )
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .beamControlCenterModule(
+            tintOpacity: tintOpacity,
+            interactive: true,
+            accentTint: isActive ? activeColor.opacity(0.24) : nil,
+            in: Capsule()
+        )
     }
 
     @ViewBuilder
@@ -614,6 +730,44 @@ private struct BeamGlassContainer<Content: View>: View {
 }
 
 private extension View {
+    /// Thick Control Center module: pure untinted `.clear` Liquid Glass shell outside,
+    /// frosted blur + adaptive legibility tint inside the content-hosting container.
+    @ViewBuilder
+    func beamControlCenterModule<S: Shape>(
+        tintOpacity: Double,
+        interactive: Bool,
+        accentTint: Color? = nil,
+        in shape: S
+    ) -> some View {
+        let contentBackdrop = ZStack {
+            shape.fill(.ultraThinMaterial).opacity(0.42)
+            shape.fill(
+                accentTint ?? Color(nsColor: .windowBackgroundColor).opacity(0.14 + tintOpacity * 0.85)
+            )
+        }
+        .allowsHitTesting(false)
+
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            let glass: Glass = interactive ? Glass.clear.interactive() : Glass.clear
+            self
+                .background(contentBackdrop)
+                .clipShape(shape)
+                .glassEffect(glass, in: shape)
+        } else {
+            self
+                .background(contentBackdrop)
+                .overlay(shape.stroke(Color.primary.opacity(0.14), lineWidth: 1))
+                .clipShape(shape)
+        }
+        #else
+        self
+            .background(contentBackdrop)
+            .overlay(shape.stroke(Color.primary.opacity(0.14), lineWidth: 1))
+            .clipShape(shape)
+        #endif
+    }
+
     @ViewBuilder
     func beamGlassSurface<S: Shape>(
         style: LiquidGlassStyle,
@@ -625,10 +779,36 @@ private extension View {
         switch style {
         case .off:
             self.background(Color(nsColor: .windowBackgroundColor), in: shape)
-        case .clear, .regular:
+        case .clear:
+            let tintColor = accentTint ?? Color(nsColor: .windowBackgroundColor).opacity(tintOpacity)
+            let hasTint = accentTint != nil || tintOpacity > 0.001
             #if compiler(>=6.2)
             if #available(macOS 26.0, *) {
-                let baseGlass: Glass = style == .clear ? .clear : .regular
+                let glass: Glass = interactive ? Glass.clear.interactive() : Glass.clear
+                if hasTint {
+                    self
+                        .background(tintColor, in: shape)
+                        .clipShape(shape)
+                        .glassEffect(glass, in: shape)
+                } else {
+                    self.glassEffect(glass, in: shape)
+                }
+            } else {
+                self
+                    .background(.ultraThinMaterial, in: shape)
+                    .background(tintColor, in: shape)
+                    .overlay(shape.stroke(Color.primary.opacity(0.14), lineWidth: 1))
+            }
+            #else
+            self
+                .background(.ultraThinMaterial, in: shape)
+                .background(tintColor, in: shape)
+                .overlay(shape.stroke(Color.primary.opacity(0.14), lineWidth: 1))
+            #endif
+        case .regular:
+            #if compiler(>=6.2)
+            if #available(macOS 26.0, *) {
+                let baseGlass: Glass = .regular
                 let tintedGlass: Glass = {
                     if let accentTint {
                         return baseGlass.tint(accentTint)

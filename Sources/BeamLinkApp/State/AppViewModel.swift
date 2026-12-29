@@ -465,12 +465,14 @@ public final class AppViewModel: ObservableObject {
         isVoiceRecording = true
         voiceElapsedSeconds = 0
         voiceTimer?.invalidate()
-        voiceTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.isVoiceRecording else { return }
                 self.voiceElapsedSeconds = Int(self.voiceTalk.recordingElapsed)
             }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        voiceTimer = timer
         lastFeedback = "Recording voice… release to send"
     }
 

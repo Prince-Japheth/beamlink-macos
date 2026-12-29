@@ -703,18 +703,7 @@ public final class AppViewModel: ObservableObject {
             }
         }
         screenShare.onControlEvent = { [weak self] event in
-            if event.kind == "portrait_display" {
-                let w = Int(event.dx.rounded())
-                let h = Int(event.dy.rounded())
-                Task { [weak self] in
-                    await self?.screenShare.setPortraitMode(width: w > 0 ? w : 720, height: h > 0 ? h : 1600)
-                }
-                return
-            }
-            if event.kind == "landscape_display" {
-                Task { [weak self] in
-                    await self?.screenShare.clearPortraitMode()
-                }
+            if event.kind == "portrait_display" || event.kind == "landscape_display" {
                 return
             }
             MacInputInjector.handle(event)

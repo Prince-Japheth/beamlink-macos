@@ -560,6 +560,40 @@ public final class AppViewModel: ObservableObject {
         return target == home || target.hasPrefix(home + "/")
     }
 
+    /// Prompts macOS upfront for access to standard folders used by Remote File Browser
+    /// so the user doesn't hit per-folder prompts while away from their Mac.
+    public func requestAllFolderPermissions() {
+        lastFeedback = "Granting access to Mac folders..."
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let folders = ["Downloads", "Desktop", "Documents", "Pictures", "Movies"]
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let fm = FileManager.default
+            var denied: [String] = []
+            for name in folders {
+                let url = home.appendingPathComponent(name)
+                guard fm.fileExists(atPath: url.path) else { continue }
+                do {
+                    _ = try fm.contentsOfDirectory(atPath: url.path)
+                } catch {
+                    denied.append(name)
+                }
+            }
+            DispatchQueue.main.async {
+                if denied.isEmpty {
+                    self?.lastFeedback = "All Mac folder permissions granted."
+                } else {
+                    self?.lastFeedback = "Allow in Privacy Settings: \(denied.joined(separator: ", "))"
+                }
+            }
+        }
+    }
+
+    public func openFilesPrivacySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     private func buildLocalFileListResponse(request: FileListRequestPayload) -> FileListResponsePayload {
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser.standardizedFileURL

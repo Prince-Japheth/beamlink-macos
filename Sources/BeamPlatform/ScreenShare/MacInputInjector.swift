@@ -8,6 +8,21 @@ import os
 /// Injects normalized remote mouse/touch and keyboard events into macOS using CGEvent.
 public enum MacInputInjector {
     private static let logger = Logger(subsystem: "com.beamlink.macos", category: "InputInjector")
+    private static let displayLock = NSLock()
+    private nonisolated(unsafe) static var _activeDisplayID: CGDirectDisplayID?
+    /// When BeamLink streams a virtual portrait display, touch coordinates map to that display's bounds.
+    public static var activeDisplayID: CGDirectDisplayID? {
+        get {
+            displayLock.lock()
+            defer { displayLock.unlock() }
+            return _activeDisplayID
+        }
+        set {
+            displayLock.lock()
+            _activeDisplayID = newValue
+            displayLock.unlock()
+        }
+    }
 
     public static func ensureAccessibilityPermission(prompt: Bool = false) -> Bool {
         if prompt {
@@ -22,7 +37,7 @@ public enum MacInputInjector {
             logger.warning("Dropping remote control event '\(event.kind, privacy: .public)': Accessibility permission not granted.")
             return
         }
-        let bounds = CGDisplayBounds(CGMainDisplayID())
+        let bounds = CGDisplayBounds(activeDisplayID ?? CGMainDisplayID())
         let px = bounds.origin.x + clamp01(event.x) * bounds.width
         let py = bounds.origin.y + clamp01(event.y) * bounds.height
         let point = CGPoint(x: px, y: py)

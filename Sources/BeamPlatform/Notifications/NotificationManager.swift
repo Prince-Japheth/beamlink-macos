@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import IOKit.pwr_mgt
 import UserNotifications
 
 public final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
@@ -9,6 +10,8 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
 
     private let isAppBundle: Bool
     private var ringTimer: Timer?
+    private var sleepAssertionId: IOPMAssertionID = 0
+    private var wakeAssertionId: IOPMAssertionID = 0
     public var onStopRingRequested: (@Sendable () -> Void)?
     public var onOpenPanelRequested: (@Sendable () -> Void)?
 
@@ -19,16 +22,41 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
 
     public func startRinging() {
         stopRinging()
+        wakeDisplayAndPreventSleep()
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.playRingOnce()
-            self.ringTimer = Timer.scheduledTimer(withTimeInterval: 1.15, repeats: true) { [weak self] _ in
+            let timer = Timer(timeInterval: 1.15, repeats: true) { [weak self] _ in
                 self?.playRingOnce()
             }
+            RunLoop.main.add(timer, forMode: .common)
+            self.ringTimer = timer
+        }
+    }
+
+    private func wakeDisplayAndPreventSleep() {
+        // Wake the display if in display-sleep / Power Nap dark-wake.
+        IOPMAssertionDeclareUserActivity(
+            "BeamLink Ping" as CFString,
+            kIOPMUserActiveLocal,
+            &wakeAssertionId
+        )
+        // Prevent idle sleep while actively ringing.
+        if sleepAssertionId == 0 {
+            IOPMAssertionCreateWithName(
+                kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
+                IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                "BeamLink Ping Ringing" as CFString,
+                &sleepAssertionId
+            )
         }
     }
 
     public func stopRinging() {
+        if sleepAssertionId != 0 {
+            IOPMAssertionRelease(sleepAssertionId)
+            sleepAssertionId = 0
+        }
         DispatchQueue.main.async { [weak self] in
             self?.ringTimer?.invalidate()
             self?.ringTimer = nil

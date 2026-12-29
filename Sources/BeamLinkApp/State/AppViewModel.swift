@@ -117,6 +117,13 @@ public final class AppViewModel: ObservableObject {
                 self?.onOpenPanelRequested?()
             }
         }
+        notifications.onOpenMirroredNotification = { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.sendRemoteCommand(RemoteControlEvent(kind: "nav", key: "notifications"))
+                self.requestAndroidScreenShare()
+            }
+        }
         notifications.requestAuthorizationIfPossible()
         wireScreenShareCallbacks()
         clipboardMonitor.start()
@@ -539,6 +546,18 @@ public final class AppViewModel: ObservableObject {
 
     public func navigateRemoteFilesUp() {
         guard !remoteFilePath.isEmpty else { return }
+        let normalized = remoteFilePath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let parts = normalized.split(separator: "/").map(String.init)
+        // Android shared roots live at /storage/emulated/0/<Folder>. Never walk into 0, emulated, or storage.
+        if parts.count >= 4 && parts[0] == "storage" && parts[1] == "emulated" {
+            if parts.count == 4 {
+                browseRemoteFiles(path: "")
+            } else {
+                let parent = (remoteFilePath as NSString).deletingLastPathComponent
+                browseRemoteFiles(path: parent)
+            }
+            return
+        }
         let parent = (remoteFilePath as NSString).deletingLastPathComponent
         browseRemoteFiles(path: parent == "/" || parent == "." ? "" : parent)
     }
@@ -857,7 +876,7 @@ public final class AppViewModel: ObservableObject {
             let title = payload.title.isEmpty ? payload.appName : "\(payload.appName) • \(payload.title)"
             let body = payload.body.isEmpty ? payload.title : payload.body
             let iconData = payload.appIconBase64.flatMap { Data(base64Encoded: $0) }
-            notifications.notify(title: title, body: body, sound: false, iconPngData: iconData)
+            notifications.notifyMirrored(title: title, body: body, appName: payload.appName, iconPngData: iconData)
         case .fileListRequested(_, let payload):
             let isExplicitPermissionRequest = payload.path.hasPrefix("__REQUEST_PERM__:")
             let actualPath = isExplicitPermissionRequest

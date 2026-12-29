@@ -127,25 +127,19 @@ public struct MenuBarPopoverView: View {
                     screenShareRow(modular: true)
                 }
 
-                // Auto-sync pills (Control Center Display / Sound silhouette)
-                VStack(spacing: 8) {
-                    Toggle("Auto-sync clipboard", isOn: Binding(
+                // Auto-sync row (Clipboard + Notifications side-by-side)
+                HStack(spacing: 10) {
+                    Toggle("Clipboard", isOn: Binding(
                         get: { viewModel.preferences.autoSyncEnabled },
                         set: { viewModel.toggleAutoSync($0) }
                     ))
                     .toggleStyle(.switch)
+                    .controlSize(.small)
                     .font(.subheadline.weight(.medium))
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .beamGlassSurface(
-                        style: glassStyle,
-                        tintOpacity: tintOpacity,
-                        interactive: true,
-                        in: Capsule()
-                    )
 
-                    Toggle("Sync notifications", isOn: Binding(
+                    Spacer(minLength: 4)
+
+                    Toggle("Notifications", isOn: Binding(
                         get: { viewModel.preferences.syncNotifications },
                         set: {
                             viewModel.preferences.syncNotifications = $0
@@ -153,17 +147,18 @@ public struct MenuBarPopoverView: View {
                         }
                     ))
                     .toggleStyle(.switch)
+                    .controlSize(.small)
                     .font(.subheadline.weight(.medium))
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .beamGlassSurface(
-                        style: glassStyle,
-                        tintOpacity: tintOpacity,
-                        interactive: true,
-                        in: Capsule()
-                    )
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .frame(maxWidth: .infinity)
+                .beamGlassSurface(
+                    style: glassStyle,
+                    tintOpacity: tintOpacity,
+                    interactive: true,
+                    in: Capsule()
+                )
 
                 // Conditional Transfers & Feedback squircle card
                 if hasTransfersOrFeedback {
@@ -289,15 +284,18 @@ public struct MenuBarPopoverView: View {
                 screenShareRow(modular: false)
             }
 
-            VStack(spacing: 6) {
-                Toggle("Auto-sync clipboard", isOn: Binding(
+            HStack(spacing: 10) {
+                Toggle("Clipboard", isOn: Binding(
                     get: { viewModel.preferences.autoSyncEnabled },
                     set: { viewModel.toggleAutoSync($0) }
                 ))
                 .toggleStyle(.switch)
+                .controlSize(.small)
                 .font(.subheadline)
 
-                Toggle("Sync notifications", isOn: Binding(
+                Spacer(minLength: 4)
+
+                Toggle("Notifications", isOn: Binding(
                     get: { viewModel.preferences.syncNotifications },
                     set: {
                         viewModel.preferences.syncNotifications = $0
@@ -305,6 +303,7 @@ public struct MenuBarPopoverView: View {
                     }
                 ))
                 .toggleStyle(.switch)
+                .controlSize(.small)
                 .font(.subheadline)
             }
 
@@ -426,7 +425,8 @@ public struct MenuBarPopoverView: View {
         let label = isRec
             ? "Release (\(viewModel.voiceElapsedSeconds)s)"
             : "Hold to Talk"
-        return HStack(spacing: 6) {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let content = HStack(spacing: 6) {
             Image(systemName: isRec ? "waveform" : "mic.fill")
                 .font(.system(size: 13, weight: .semibold))
             Text(label)
@@ -435,33 +435,43 @@ public struct MenuBarPopoverView: View {
         }
         .foregroundStyle(isRec ? Color.white : Color.primary)
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .background {
-            if isRec {
-                Capsule().fill(Color.red)
-            } else if !modular {
-                Capsule().fill(Color.primary.opacity(0.08))
-            }
+        .padding(.vertical, modular ? 9 : 7)
+        .padding(.horizontal, 8)
+
+        let styled: AnyView = if modular {
+            AnyView(
+                content
+                    .background(isRec ? Color.red : Color.clear, in: Capsule())
+                    .contentShape(Capsule())
+                    .beamGlassSurface(
+                        style: isRec ? .off : glassStyle,
+                        tintOpacity: tintOpacity,
+                        interactive: true,
+                        in: Capsule()
+                    )
+            )
+        } else {
+            AnyView(
+                content
+                    .background(isRec ? Color.red : Color.primary.opacity(0.08), in: shape)
+                    .overlay(shape.stroke(isRec ? Color.red.opacity(0.4) : Color.primary.opacity(0.18), lineWidth: 1))
+                    .contentShape(shape)
+            )
         }
-        .contentShape(Capsule())
-        .beamGlassSurface(
-            style: (modular && !isRec) ? glassStyle : .off,
-            tintOpacity: tintOpacity,
-            interactive: true,
-            in: Capsule()
-        )
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    if !viewModel.isVoiceRecording {
-                        viewModel.startVoiceTalk()
+
+        return styled
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        if !viewModel.isVoiceRecording {
+                            viewModel.startVoiceTalk()
+                        }
                     }
-                }
-                .onEnded { _ in
-                    viewModel.stopAndSendVoiceTalk()
-                }
-        )
-        .help("Hold down to speak, release to play instantly on your phone")
+                    .onEnded { _ in
+                        viewModel.stopAndSendVoiceTalk()
+                    }
+            )
+            .beamTooltip("Hold to speak, release to play on phone")
     }
 
     private func screenShareRow(modular: Bool) -> some View {

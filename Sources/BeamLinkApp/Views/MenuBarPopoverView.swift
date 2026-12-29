@@ -3,6 +3,7 @@ import BeamPlatform
 import SwiftUI
 
 public struct MenuBarPopoverView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var viewModel: AppViewModel
     public var onOpenSettings: () -> Void
     public var onOpenScreenShare: () -> Void
@@ -720,11 +721,13 @@ private extension View {
     func beamControlCenterModule<S: Shape>(
         interactive: Bool,
         accentTint: Color? = nil,
+        isDark: Bool = true,
         in shape: S
     ) -> some View {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            let baseGlass: Glass = accentTint.map { Glass.clear.tint($0) } ?? Glass.clear
+            let adaptiveTint = accentTint ?? (isDark ? Color.black.opacity(0.30) : Color.white.opacity(0.30))
+            let baseGlass: Glass = Glass.clear.tint(adaptiveTint)
             let glass = interactive ? baseGlass.interactive() : baseGlass
             self.glassEffect(glass, in: shape)
         } else {

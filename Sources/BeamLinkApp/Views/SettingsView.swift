@@ -179,6 +179,21 @@ public struct SettingsView: View {
                         .controlSize(.small)
                     }
                 }
+                LabeledContent("Remote file access") {
+                    HStack(spacing: 6) {
+                        Button("Grant All Folders") {
+                            viewModel.requestAllFolderPermissions()
+                        }
+                        .controlSize(.small)
+                        Button("Privacy Settings") {
+                            viewModel.openFilesPrivacySettings()
+                        }
+                        .controlSize(.small)
+                    }
+                }
+                Text("Pre-grant Downloads, Desktop, Documents, Pictures, and Movies so your phone can browse them anytime.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Toggle("Launch at login", isOn: Binding(
                     get: { viewModel.launchAtLogin },
                     set: { viewModel.setLaunchAtLogin($0) }

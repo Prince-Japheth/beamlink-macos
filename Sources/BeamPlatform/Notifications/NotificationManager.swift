@@ -7,6 +7,9 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
     public static let pingNotificationId = "beamlink-ping"
     public static let pingCategoryId = "BEAMLINK_PING"
     public static let stopRingActionId = "STOP_RING"
+    public static let mirrorCategoryId = "BEAMLINK_MIRROR_NOTIF"
+    public static let mirrorOpenPhoneActionId = "OPEN_PHONE_SCREEN"
+    public static let mirrorDismissActionId = "DISMISS_MIRROR"
 
     private let isAppBundle: Bool
     private var ringTimer: Timer?
@@ -14,6 +17,7 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
     private var wakeAssertionId: IOPMAssertionID = 0
     public var onStopRingRequested: (@Sendable () -> Void)?
     public var onOpenPanelRequested: (@Sendable () -> Void)?
+    public var onOpenMirroredNotification: (@Sendable () -> Void)?
 
     public override init() {
         self.isAppBundle = Bundle.main.bundleURL.pathExtension.lowercased() == "app"
@@ -91,7 +95,23 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
             intentIdentifiers: [],
             options: [.customDismissAction]
         )
-        center.setNotificationCategories([pingCategory])
+        let openPhoneAction = UNNotificationAction(
+            identifier: Self.mirrorOpenPhoneActionId,
+            title: "Open Phone Screen",
+            options: [.foreground]
+        )
+        let dismissMirrorAction = UNNotificationAction(
+            identifier: Self.mirrorDismissActionId,
+            title: "Dismiss",
+            options: []
+        )
+        let mirrorCategory = UNNotificationCategory(
+            identifier: Self.mirrorCategoryId,
+            actions: [openPhoneAction, dismissMirrorAction],
+            intentIdentifiers: [],
+            options: []
+        )
+        center.setNotificationCategories([pingCategory, mirrorCategory])
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
@@ -128,6 +148,11 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         if req.identifier == Self.pingNotificationId {
             stopRinging()
             onStopRingRequested?()
+        } else if response.actionIdentifier == Self.mirrorDismissActionId {
+            // User dismissed the mirrored alert — no action needed.
+        } else if req.content.userInfo["isMirrored"] as? Bool == true ||
+                    response.actionIdentifier == Self.mirrorOpenPhoneActionId {
+            onOpenMirroredNotification?()
         } else if let path = req.content.userInfo["filePath"] as? String,
                   FileManager.default.fileExists(atPath: path) {
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
@@ -135,6 +160,35 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
             onOpenPanelRequested?()
         }
         completionHandler()
+    }
+
+    public func notifyMirrored(title: String, body: String, appName: String, iconPngData: Data? = nil) {
+        guard isAppBundle else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.categoryIdentifier = Self.mirrorCategoryId
+        content.userInfo = ["isMirrored": true, "appName": appName]
+        if let iconPngData, !iconPngData.isEmpty {
+            let tmpURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("beamlink-appicon-\(UUID().uuidString.lowercased()).png")
+            if (try? iconPngData.write(to: tmpURL, options: .atomic)) != nil,
+               let attachment = try? UNNotificationAttachment(
+                   identifier: "app-icon",
+                   url: tmpURL,
+                   options: [UNNotificationAttachmentOptionsTypeHintKey: "public.png"]
+               ) {
+                content.attachments = [attachment]
+            } else {
+                try? FileManager.default.removeItem(at: tmpURL)
+            }
+        }
+        let req = UNNotificationRequest(
+            identifier: UUID().uuidString,
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
     }
 
     public func notify(title: String, body: String, sound: Bool = false, iconPngData: Data? = nil) {

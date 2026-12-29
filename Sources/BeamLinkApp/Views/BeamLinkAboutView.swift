@@ -98,3 +98,4 @@ private struct AboutGlassBackground: NSViewRepresentable {
         nsView.layer?.cornerCurve = .continuous
     }
 }
+

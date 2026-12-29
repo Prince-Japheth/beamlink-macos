@@ -122,6 +122,20 @@ public struct RemoteControlView: View {
                                 .disabled(textDraft.isEmpty)
                         }
                         HStack(spacing: 6) {
+                            controlButton("←") {
+                                viewModel.sendRemoteCommand(RemoteControlEvent(kind: "key", key: "left"))
+                            }
+                            controlButton("↑") {
+                                viewModel.sendRemoteCommand(RemoteControlEvent(kind: "key", key: "up"))
+                            }
+                            controlButton("↓") {
+                                viewModel.sendRemoteCommand(RemoteControlEvent(kind: "key", key: "down"))
+                            }
+                            controlButton("→") {
+                                viewModel.sendRemoteCommand(RemoteControlEvent(kind: "key", key: "right"))
+                            }
+                        }
+                        HStack(spacing: 6) {
                             controlButton("Space") {
                                 viewModel.sendRemoteCommand(RemoteControlEvent(kind: "key", key: "space"))
                             }

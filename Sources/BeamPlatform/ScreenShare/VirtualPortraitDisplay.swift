@@ -10,6 +10,7 @@ public final class VirtualPortraitDisplay: @unchecked Sendable {
     private static let logger = Logger(subsystem: "com.beamlink.macos", category: "VirtualPortraitDisplay")
 
     private var displayObject: AnyObject?
+    private var previousMainDisplayID: CGDirectDisplayID = 0
     public private(set) var displayID: CGDirectDisplayID = 0
     public private(set) var width: Int = 0
     public private(set) var height: Int = 0
@@ -83,11 +84,21 @@ public final class VirtualPortraitDisplay: @unchecked Sendable {
             return nil
         }
 
+        let prevMain = CGMainDisplayID()
         self.displayObject = disp
         self.displayID = id
         self.width = w
         self.height = h
-        Self.logger.info("Created virtual portrait display id=\(id, privacy: .public) \(w, privacy: .public)x\(h, privacy: .public)")
+        if prevMain != 0 && prevMain != id {
+            self.previousMainDisplayID = prevMain
+            var cfg: CGDisplayConfigRef?
+            if CGBeginDisplayConfiguration(&cfg) == .success {
+                CGConfigureDisplayOrigin(cfg, id, 0, 0)
+                CGConfigureDisplayOrigin(cfg, prevMain, Int32(w), 0)
+                CGCompleteDisplayConfiguration(cfg, .forSession)
+            }
+        }
+        Self.logger.info("Created virtual portrait display id=\(id, privacy: .public) \(w, privacy: .public)x\(h, privacy: .public) (primary for Dock)")
         return id
     }
 
@@ -99,6 +110,18 @@ public final class VirtualPortraitDisplay: @unchecked Sendable {
             return
         }
         let oldID = displayID
+        let prevMain = previousMainDisplayID
+        previousMainDisplayID = 0
+        if prevMain != 0 && prevMain != oldID {
+            var cfg: CGDisplayConfigRef?
+            if CGBeginDisplayConfiguration(&cfg) == .success {
+                CGConfigureDisplayOrigin(cfg, prevMain, 0, 0)
+                if oldID != 0 {
+                    CGConfigureDisplayOrigin(cfg, oldID, -Int32(max(width, 720)), 0)
+                }
+                CGCompleteDisplayConfiguration(cfg, .forSession)
+            }
+        }
         displayObject = nil
         displayID = 0
         width = 0

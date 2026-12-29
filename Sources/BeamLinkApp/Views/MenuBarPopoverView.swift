@@ -1,7 +1,5 @@
-import AppKit
 import BeamCore
 import BeamPlatform
-import CoreImage
 import SwiftUI
 
 public struct MenuBarPopoverView: View {
@@ -133,16 +131,15 @@ public struct MenuBarPopoverView: View {
                 }
 
                 // Auto-sync thick pill (restored full labels side-by-side)
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Toggle("Auto-sync clipboard", isOn: Binding(
                         get: { viewModel.preferences.autoSyncEnabled },
                         set: { viewModel.toggleAutoSync($0) }
                     ))
                     .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .font(.system(size: 12, weight: .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.9)
+                    .controlSize(.mini)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .fixedSize(horizontal: true, vertical: false)
 
                     Spacer(minLength: 4)
 
@@ -154,10 +151,9 @@ public struct MenuBarPopoverView: View {
                         }
                     ))
                     .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .font(.system(size: 12, weight: .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.9)
+                    .controlSize(.mini)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .fixedSize(horizontal: true, vertical: false)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
@@ -229,8 +225,11 @@ public struct MenuBarPopoverView: View {
                 }
             }
             .background {
-                FeatheredControlCenterBackdrop(tintOpacity: tintOpacity)
-                    .padding(-26)
+                RoundedRectangle(cornerRadius: 34, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .opacity(min(0.95, 0.58 + tintOpacity * 0.9))
+                    .blur(radius: 14)
+                    .padding(-14)
                     .allowsHitTesting(false)
             }
         }
@@ -291,16 +290,15 @@ public struct MenuBarPopoverView: View {
                 screenShareRow(modular: false)
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Toggle("Auto-sync clipboard", isOn: Binding(
                     get: { viewModel.preferences.autoSyncEnabled },
                     set: { viewModel.toggleAutoSync($0) }
                 ))
                 .toggleStyle(.switch)
-                .controlSize(.small)
-                .font(.system(size: 12, weight: .medium))
-                .lineLimit(1)
-                .minimumScaleFactor(0.88)
+                .controlSize(.mini)
+                .font(.system(size: 11.5, weight: .medium))
+                .fixedSize(horizontal: true, vertical: false)
 
                 Spacer(minLength: 4)
 
@@ -312,10 +310,9 @@ public struct MenuBarPopoverView: View {
                     }
                 ))
                 .toggleStyle(.switch)
-                .controlSize(.small)
-                .font(.system(size: 12, weight: .medium))
-                .lineLimit(1)
-                .minimumScaleFactor(0.88)
+                .controlSize(.mini)
+                .font(.system(size: 11.5, weight: .medium))
+                .fixedSize(horizontal: true, vertical: false)
             }
 
             if !viewModel.activeTransfers.isEmpty || !viewModel.recentTransfers.isEmpty {
@@ -724,110 +721,9 @@ private struct BeamGlassContainer<Content: View>: View {
     }
 }
 
-/// Softly feathered behind-window blur/tint backdrop shared across the entire
-/// modular Control Center container so individual pills stay pure clear glass.
-private struct FeatheredControlCenterBackdrop: NSViewRepresentable {
-    let tintOpacity: Double
-
-    func makeNSView(context: Context) -> FeatheredBackdropNSView {
-        let view = FeatheredBackdropNSView()
-        view.updateTintOpacity(tintOpacity)
-        return view
-    }
-
-    func updateNSView(_ nsView: FeatheredBackdropNSView, context: Context) {
-        nsView.updateTintOpacity(tintOpacity)
-    }
-
-    final class FeatheredBackdropNSView: NSVisualEffectView {
-        private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
-        private var lastMaskSize: CGSize = .zero
-
-        override var isFlipped: Bool { true }
-
-        override init(frame frameRect: NSRect) {
-            super.init(frame: frameRect)
-            material = .underWindowBackground
-            blendingMode = .behindWindow
-            state = .active
-            wantsLayer = true
-            layer?.masksToBounds = false
-        }
-
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-
-        override func hitTest(_ point: NSPoint) -> NSView? {
-            nil
-        }
-
-        func updateTintOpacity(_ tintOpacity: Double) {
-            alphaValue = CGFloat(min(0.90, max(0.35, 0.52 + tintOpacity * 1.05)))
-        }
-
-        override func layout() {
-            super.layout()
-            let size = bounds.size
-            guard size.width > 64, size.height > 64 else { return }
-            if abs(size.width - lastMaskSize.width) > 0.5 || abs(size.height - lastMaskSize.height) > 0.5 {
-                lastMaskSize = size
-                maskImage = makeFeatheredMask(size: size)
-            }
-        }
-
-        private func makeFeatheredMask(size: CGSize) -> NSImage? {
-            let w = Int(ceil(size.width))
-            let h = Int(ceil(size.height))
-            let pad: CGFloat = 26
-            let coreRect = CGRect(
-                x: pad,
-                y: pad,
-                width: max(0, CGFloat(w) - pad * 2),
-                height: max(0, CGFloat(h) - pad * 2)
-            )
-            guard coreRect.width > 1, coreRect.height > 1 else { return nil }
-
-            let colorSpace = CGColorSpaceCreateDeviceRGB()
-            guard let ctx = CGContext(
-                data: nil,
-                width: w,
-                height: h,
-                bitsPerComponent: 8,
-                bytesPerRow: 0,
-                space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else {
-                return nil
-            }
-            ctx.clear(CGRect(x: 0, y: 0, width: w, height: h))
-            let path = CGPath(roundedRect: coreRect, cornerWidth: 34, cornerHeight: 34, transform: nil)
-            ctx.addPath(path)
-            ctx.setFillColor(CGColor(gray: 0, alpha: 1))
-            ctx.fillPath()
-
-            guard let sharp = ctx.makeImage(),
-                  let blur = CIFilter(name: "CIGaussianBlur") else {
-                return nil
-            }
-            let input = CIImage(cgImage: sharp)
-            blur.setValue(input, forKey: kCIInputImageKey)
-            blur.setValue(10.0, forKey: kCIInputRadiusKey)
-            let cropRect = CGRect(x: 0, y: 0, width: w, height: h)
-            guard let output = blur.outputImage?.cropped(to: cropRect),
-                  let cgBlurred = Self.ciContext.createCGImage(output, from: cropRect) else {
-                return nil
-            }
-            let img = NSImage(cgImage: cgBlurred, size: size)
-            img.isTemplate = false
-            return img
-        }
-    }
-}
-
 private extension View {
     /// Pure crystal-clear Liquid Glass module — blur and tint live on the shared
-    /// FeatheredControlCenterBackdrop behind the whole container instead of per pill.
+    /// feathered backdrop behind the whole container instead of per pill.
     @ViewBuilder
     func beamControlCenterModule<S: Shape>(
         interactive: Bool,

@@ -4,6 +4,8 @@ import SwiftUI
 
 public struct TransferListView: View {
     @ObservedObject var viewModel: AppViewModel
+    @State private var showAllRecent = false
+    private let pageSize = 4
 
     public init(viewModel: AppViewModel) {
         self.viewModel = viewModel
@@ -50,7 +52,8 @@ public struct TransferListView: View {
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
                 }
-                ForEach(viewModel.recentTransfers.prefix(5)) { item in
+                let displayed = showAllRecent ? viewModel.recentTransfers : Array(viewModel.recentTransfers.prefix(pageSize))
+                ForEach(displayed) { item in
                     HStack(spacing: 6) {
                         IconsaxIcon(item.direction == .incoming ? "received" : "send", size: 13)
                             .foregroundStyle(.secondary)
@@ -84,6 +87,17 @@ public struct TransferListView: View {
                             .beamTooltip("Reveal in Finder")
                         }
                     }
+                }
+                if viewModel.recentTransfers.count > pageSize {
+                    Button {
+                        showAllRecent.toggle()
+                    } label: {
+                        Text(showAllRecent ? "Show less" : "View more (\(viewModel.recentTransfers.count - pageSize))")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    .buttonStyle(.borderless)
+                    .padding(.top, 2)
                 }
             }
         }

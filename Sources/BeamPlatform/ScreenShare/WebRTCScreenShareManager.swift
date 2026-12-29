@@ -350,13 +350,13 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
     public func clearPortraitMode() async {
         guard portraitDisplay.displayID != 0 else { return }
         portraitGeneration += 1
-        let mainID = CGMainDisplayID()
         MacInputInjector.activeDisplayID = nil
         if role == .sharing, let cap = capturer {
             await cap.stop()
             portraitDisplay.destroy()
             restoreSavedWindowFrame()
-            try? await Task.sleep(nanoseconds: 150_000_000)
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            let mainID = CGMainDisplayID()
             try? await cap.start(maxWidth: 2880, fps: 30, captureAudio: lastCaptureAudio, targetDisplayID: mainID)
         } else {
             portraitDisplay.destroy()
@@ -390,8 +390,9 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
     ) -> (pid: pid_t, origin: CGPoint, size: CGSize)? {
         let bounds = CGDisplayBounds(displayID)
         let menuBarOffset: CGFloat = 28
+        let dockOffset: CGFloat = 76
         let targetOrigin = CGPoint(x: bounds.origin.x, y: bounds.origin.y + menuBarOffset)
-        let targetSize = CGSize(width: bounds.width, height: max(200, bounds.height - menuBarOffset))
+        let targetSize = CGSize(width: bounds.width, height: max(200, bounds.height - menuBarOffset - dockOffset))
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.bundleIdentifier != Bundle.main.bundleIdentifier else { return existing }
         let axApp = AXUIElementCreateApplication(app.processIdentifier)

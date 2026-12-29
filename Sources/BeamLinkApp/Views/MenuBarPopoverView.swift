@@ -120,6 +120,8 @@ public struct MenuBarPopoverView: View {
                         viewModel.pickAndSendFile()
                     }
 
+                    holdToTalkButton(modular: true)
+
                     screenShareRow(modular: true)
                 }
 
@@ -257,6 +259,8 @@ public struct MenuBarPopoverView: View {
                     viewModel.pickAndSendFile()
                 }
 
+                holdToTalkButton(modular: false)
+
                 screenShareRow(modular: false)
             }
 
@@ -378,6 +382,49 @@ public struct MenuBarPopoverView: View {
                 }
             }
         }
+    }
+
+    private func holdToTalkButton(modular: Bool) -> some View {
+        let isRec = viewModel.isVoiceRecording
+        let label = isRec
+            ? "Release to Send (\(viewModel.voiceElapsedSeconds)s)"
+            : "Hold to Talk"
+        return HStack(spacing: 6) {
+            Image(systemName: isRec ? "waveform" : "mic.fill")
+                .font(.system(size: 13, weight: .semibold))
+            Text(label)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+        }
+        .foregroundStyle(isRec ? Color.white : Color.primary)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background {
+            if isRec {
+                Capsule().fill(Color.red)
+            } else if !modular {
+                Capsule().fill(Color.primary.opacity(0.08))
+            }
+        }
+        .contentShape(Capsule())
+        .beamGlassSurface(
+            style: (modular && !isRec) ? glassStyle : .off,
+            tintOpacity: tintOpacity,
+            interactive: true,
+            in: Capsule()
+        )
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    if !viewModel.isVoiceRecording {
+                        viewModel.startVoiceTalk()
+                    }
+                }
+                .onEnded { _ in
+                    viewModel.stopAndSendVoiceTalk()
+                }
+        )
+        .help("Hold down to speak, release to play instantly on your phone")
     }
 
     private func screenShareRow(modular: Bool) -> some View {

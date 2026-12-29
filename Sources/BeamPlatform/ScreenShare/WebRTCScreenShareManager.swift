@@ -30,6 +30,7 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
     private var capturer: MacScreenCapturer?
     private let portraitDisplay = VirtualPortraitDisplay()
     private var lastCaptureAudio = true
+    private var portraitGeneration = 0
     private let audioPlayer = PcmAudioPlayer()
     private var pendingRemoteIce: [RTCIceCandidate] = []
     private var hasRemoteDescription = false
@@ -293,6 +294,8 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
 
     public func setPortraitMode(width: Int, height: Int) async {
         guard role == .sharing, let cap = capturer else { return }
+        portraitGeneration += 1
+        let gen = portraitGeneration
         let ratio = height > 0 && width > 0 ? Double(height) / Double(width) : (20.0 / 9.0)
         let targetW = 720
         let targetH = max(960, min(1920, Int((Double(targetW) * ratio).rounded()) & ~1))
@@ -302,8 +305,18 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
         }
         MacInputInjector.activeDisplayID = newID
         try? await Task.sleep(nanoseconds: 250_000_000)
+        guard portraitGeneration == gen, role == .sharing, capturer === cap else {
+            MacInputInjector.activeDisplayID = nil
+            portraitDisplay.destroy()
+            return
+        }
         Self.moveFrontmostWindow(to: newID)
         await cap.stop()
+        guard portraitGeneration == gen, role == .sharing, capturer === cap else {
+            MacInputInjector.activeDisplayID = nil
+            portraitDisplay.destroy()
+            return
+        }
         do {
             try await cap.start(maxWidth: 1080, fps: 30, captureAudio: lastCaptureAudio, targetDisplayID: newID)
             Self.logger.info("Switched capture to virtual portrait display id=\(newID, privacy: .public) (\(targetW, privacy: .public)x\(targetH, privacy: .public))")
@@ -311,7 +324,9 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
             Self.logger.error("Failed to switch capture to portrait display: \(error.localizedDescription, privacy: .public)")
             MacInputInjector.activeDisplayID = nil
             portraitDisplay.destroy()
-            try? await cap.start(maxWidth: 1920, fps: 30, captureAudio: lastCaptureAudio, targetDisplayID: nil)
+            if role == .sharing, capturer === cap {
+                try? await cap.start(maxWidth: 1920, fps: 30, captureAudio: lastCaptureAudio, targetDisplayID: nil)
+            }
         }
     }
 
@@ -359,6 +374,7 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
     }
 
     private func stopInternal(sendSignal: Bool) async {
+        portraitGeneration += 1
         let cap = capturer
         capturer = nil
         await cap?.stop()

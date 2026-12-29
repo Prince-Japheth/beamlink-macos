@@ -56,7 +56,7 @@ public struct MenuBarPopoverView: View {
         }
         .frame(width: useModularGlass ? 360 : 340)
             .fixedSize(horizontal: true, vertical: true)
-            .padding(44)
+            .padding(54)
             .onChange(of: layoutTrigger) { _, _ in
                 onContentSizeChanged()
             }
@@ -226,16 +226,18 @@ public struct MenuBarPopoverView: View {
                 }
             }
             .background {
-                RoundedRectangle(cornerRadius: 34, style: .continuous)
-                    .fill(.thickMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 34, style: .continuous)
-                            .fill(colorScheme == .dark ? Color.black.opacity(0.10) : Color.white.opacity(0.10))
-                    )
-                    .opacity(min(0.88, 0.56 + tintOpacity * 0.7))
-                    .blur(radius: 14)
-                    .padding(-4)
-                    .allowsHitTesting(false)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 34, style: .continuous)
+                        .fill(.thickMaterial)
+                    RoundedRectangle(cornerRadius: 34, style: .continuous)
+                        .fill(.thickMaterial)
+                    RoundedRectangle(cornerRadius: 34, style: .continuous)
+                        .fill(colorScheme == .dark ? Color.black.opacity(0.08) : Color.white.opacity(0.08))
+                }
+                .opacity(min(0.95, 0.85 + tintOpacity * 0.35))
+                .blur(radius: 18)
+                .padding(-6)
+                .allowsHitTesting(false)
             }
         }
     }

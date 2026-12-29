@@ -128,6 +128,21 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         statusItem.button?.highlight(false)
     }
 
+    private func centerWindowOnActiveScreen(_ window: NSWindow) {
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) })
+            ?? statusItem.button?.window?.screen
+            ?? NSScreen.main
+        guard let visible = screen?.visibleFrame else {
+            window.center()
+            return
+        }
+        let size = window.frame.size
+        let originX = visible.origin.x + floor((visible.width - size.width) / 2.0)
+        let originY = visible.origin.y + floor((visible.height - size.height) / 2.0)
+        window.setFrameOrigin(NSPoint(x: originX, y: originY))
+    }
+
     func openSettings() {
         closePanel()
         if settingsWindow == nil {
@@ -138,10 +153,13 @@ final class StatusBarController: NSObject, NSWindowDelegate {
             let window = NSWindow(contentViewController: hosting)
             window.title = "BeamLink"
             window.styleMask = [.titled, .closable, .miniaturizable]
+            window.setContentSize(NSSize(width: 560, height: 520))
             window.isReleasedWhenClosed = false
-            window.center()
             window.delegate = self
             settingsWindow = window
+        }
+        if let window = settingsWindow {
+            centerWindowOnActiveScreen(window)
         }
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)

@@ -38,12 +38,12 @@ public struct DeviceRowView: View {
                 IconsaxIcon("notification", size: 15)
             }
             .buttonStyle(.borderless)
-            .help("Ping device")
+            .beamTooltip("Ping device")
             Button(action: onSendFile) {
                 IconsaxIcon("document-upload", size: 15)
             }
             .buttonStyle(.borderless)
-            .help("Send file or media")
+            .beamTooltip("Send file or media")
         }
         .padding(.vertical, isGlassStyle ? 3 : 4)
         .padding(.horizontal, isGlassStyle ? 4 : 8)

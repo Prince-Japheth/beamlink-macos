@@ -40,11 +40,28 @@ public final class MacScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate
     ) async throws {
         silentPacketStreak = 0
         capturedFrameCount = 0
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let display: SCDisplay?
         if let targetDisplayID {
-            display = content.displays.first { $0.displayID == targetDisplayID } ?? content.displays.first
+            var matched: SCDisplay?
+            for attempt in 1...12 {
+                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                if let found = content.displays.first(where: { $0.displayID == targetDisplayID }) {
+                    matched = found
+                    break
+                }
+                Self.logger.info("Waiting for displayID=\(targetDisplayID, privacy: .public) in SCShareableContent (attempt \(attempt, privacy: .public)/12; saw \(content.displays.map(\.displayID), privacy: .public))")
+                try? await Task.sleep(nanoseconds: 150_000_000)
+            }
+            guard let matched else {
+                throw NSError(
+                    domain: "MacScreenCapturer",
+                    code: -2,
+                    userInfo: [NSLocalizedDescriptionKey: "Target virtual display did not appear in ScreenCaptureKit."]
+                )
+            }
+            display = matched
         } else {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             display = content.displays.first
         }
         guard let display else {

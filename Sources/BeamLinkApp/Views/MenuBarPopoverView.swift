@@ -343,7 +343,7 @@ public struct MenuBarPopoverView: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .help("Reconnect")
+            .beamTooltip("Reconnect", edge: .bottom)
         }
     }
 

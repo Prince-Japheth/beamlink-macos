@@ -184,12 +184,24 @@ final class StatusBarController: NSObject, NSWindowDelegate {
             window.delegate = self
             screenShareWindow = window
         }
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         screenShareWindow?.makeKeyAndOrderFront(nil)
     }
 
     func closeScreenShare() {
         screenShareWindow?.orderOut(nil)
+        if settingsWindow?.isVisible != true {
+            NSApp.setActivationPolicy(.accessory)
+        }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if let win = notification.object as? NSWindow, win === screenShareWindow {
+            if settingsWindow?.isVisible != true {
+                NSApp.setActivationPolicy(.accessory)
+            }
+        }
     }
 
     private func scheduleResizePanelToFit() {

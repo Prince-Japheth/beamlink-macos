@@ -1,0 +1,112 @@
+import BeamCore
+import BeamPlatform
+import SwiftUI
+
+/// Browse files on the paired Android phone and click any file to download it to this Mac.
+public struct RemoteFileBrowserView: View {
+    @ObservedObject var viewModel: AppViewModel
+
+    public init(viewModel: AppViewModel) {
+        self.viewModel = viewModel
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button {
+                    viewModel.navigateRemoteFilesUp()
+                } label: {
+                    IconsaxIcon("arrow-left-2", size: 14)
+                }
+                .buttonStyle(.borderless)
+                .disabled(viewModel.remoteFilePath.isEmpty)
+                .beamTooltip("Go up")
+
+                Text(viewModel.remoteFilePath.isEmpty ? "Android Folders" : viewModel.remoteFilePath)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+                    .truncationMode(.head)
+
+                Spacer()
+
+                Button {
+                    viewModel.browseRemoteFiles(path: viewModel.remoteFilePath)
+                } label: {
+                    IconsaxIcon("refresh", size: 14)
+                }
+                .buttonStyle(.borderless)
+                .beamTooltip("Refresh")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+
+            Divider()
+
+            if viewModel.peers.isEmpty {
+                ContentUnavailableView(
+                    "Phone Offline",
+                    systemImage: "iphone.slash",
+                    description: Text("Connect your Android phone to browse its files.")
+                )
+            } else if viewModel.isLoadingRemoteFiles {
+                Spacer()
+                ProgressView("Loading Android files...")
+                Spacer()
+            } else if let err = viewModel.remoteFileError {
+                ContentUnavailableView(
+                    "Couldn't Open Folder",
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(err)
+                )
+            } else if viewModel.remoteFileEntries.isEmpty {
+                ContentUnavailableView(
+                    "Empty Folder",
+                    systemImage: "folder",
+                    description: Text("No files found here.")
+                )
+            } else {
+                List(viewModel.remoteFileEntries) { entry in
+                    HStack(spacing: 10) {
+                        Image(systemName: entry.isDir ? "folder.fill" : "doc.fill")
+                            .foregroundStyle(entry.isDir ? Color.accentColor : Color.secondary)
+                            .frame(width: 20)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(entry.name)
+                                .font(.body)
+                                .lineLimit(1)
+                            if !entry.isDir {
+                                Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        if entry.isDir {
+                            Image(systemName: "chevron.right")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        } else {
+                            Button("Download") {
+                                viewModel.downloadRemoteFile(entry)
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if entry.isDir {
+                            viewModel.browseRemoteFiles(path: entry.path)
+                        } else {
+                            viewModel.downloadRemoteFile(entry)
+                        }
+                    }
+                }
+            }
+        }
+        .onAppear {
+            if viewModel.remoteFileEntries.isEmpty && !viewModel.peers.isEmpty {
+                viewModel.browseRemoteFiles(path: "")
+            }
+        }
+    }
+}

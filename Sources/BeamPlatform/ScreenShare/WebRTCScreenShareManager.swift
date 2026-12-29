@@ -28,6 +28,8 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
     private var audioDataChannel: RTCDataChannel?
     private var controlDataChannel: RTCDataChannel?
     private var capturer: MacScreenCapturer?
+    private let portraitDisplay = VirtualPortraitDisplay()
+    private var lastCaptureAudio = true
     private let audioPlayer = PcmAudioPlayer()
     private var pendingRemoteIce: [RTCIceCandidate] = []
     private var hasRemoteDescription = false
@@ -113,6 +115,7 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
             }
         )
         self.capturer = screenCapturer
+        self.lastCaptureAudio = captureAudio
         do {
             try await screenCapturer.start(maxWidth: 1920, fps: 30, captureAudio: captureAudio)
         } catch {
@@ -288,10 +291,79 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
         onSessionStopped?(payload.reason)
     }
 
+    public func setPortraitMode(width: Int, height: Int) async {
+        guard role == .sharing, let cap = capturer else { return }
+        let ratio = height > 0 && width > 0 ? Double(height) / Double(width) : (20.0 / 9.0)
+        let targetW = 720
+        let targetH = max(960, min(1920, Int((Double(targetW) * ratio).rounded()) & ~1))
+        guard let newID = portraitDisplay.create(width: targetW, height: targetH) else {
+            Self.logger.warning("Could not create virtual portrait display; keeping main display.")
+            return
+        }
+        MacInputInjector.activeDisplayID = newID
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        Self.moveFrontmostWindow(to: newID)
+        await cap.stop()
+        do {
+            try await cap.start(maxWidth: 1080, fps: 30, captureAudio: lastCaptureAudio, targetDisplayID: newID)
+            Self.logger.info("Switched capture to virtual portrait display id=\(newID, privacy: .public) (\(targetW, privacy: .public)x\(targetH, privacy: .public))")
+        } catch {
+            Self.logger.error("Failed to switch capture to portrait display: \(error.localizedDescription, privacy: .public)")
+            MacInputInjector.activeDisplayID = nil
+            portraitDisplay.destroy()
+            try? await cap.start(maxWidth: 1920, fps: 30, captureAudio: lastCaptureAudio, targetDisplayID: nil)
+        }
+    }
+
+    public func clearPortraitMode() async {
+        guard portraitDisplay.displayID != 0 else { return }
+        let mainID = CGMainDisplayID()
+        MacInputInjector.activeDisplayID = nil
+        if role == .sharing, let cap = capturer {
+            await cap.stop()
+            portraitDisplay.destroy()
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            try? await cap.start(maxWidth: 1920, fps: 30, captureAudio: lastCaptureAudio, targetDisplayID: mainID)
+        } else {
+            portraitDisplay.destroy()
+        }
+    }
+
+    private static func moveFrontmostWindow(to displayID: CGDirectDisplayID) {
+        let bounds = CGDisplayBounds(displayID)
+        let menuBarOffset: CGFloat = 28
+        let targetOrigin = CGPoint(x: bounds.origin.x, y: bounds.origin.y + menuBarOffset)
+        let targetSize = CGSize(width: bounds.width, height: max(200, bounds.height - menuBarOffset))
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
+        let axApp = AXUIElementCreateApplication(app.processIdentifier)
+        var focusedRef: CFTypeRef?
+        let status = AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &focusedRef)
+        guard status == .success, let focused = focusedRef else { return }
+        let win = focused as! AXUIElement
+        var pos = targetOrigin
+        var size = targetSize
+        if let posVal = AXValueCreate(.cgPoint, &pos) {
+            AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, posVal)
+        }
+        // Let macOS settle the window onto the portrait display before resizing to full height,
+        // otherwise WindowServer clamps the height to the physical MacBook screen (900pt).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            if let sizeVal = AXValueCreate(.cgSize, &size) {
+                AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, sizeVal)
+            }
+            if let posVal = AXValueCreate(.cgPoint, &pos) {
+                AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, posVal)
+            }
+        }
+    }
+
     private func stopInternal(sendSignal: Bool) async {
         let cap = capturer
         capturer = nil
         await cap?.stop()
+        MacInputInjector.activeDisplayID = nil
+        portraitDisplay.destroy()
         audioPlayer.stop()
         audioDataChannel?.delegate = nil
         audioDataChannel?.close()

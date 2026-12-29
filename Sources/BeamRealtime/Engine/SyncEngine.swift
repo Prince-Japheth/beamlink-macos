@@ -18,6 +18,11 @@ public enum SyncEvent: Sendable {
     case fileListRequested(from: String, payload: FileListRequestPayload)
     case fileListReceived(from: String, payload: FileListResponsePayload)
     case fileDownloadRequested(from: String, payload: FileDownloadRequestPayload)
+    case callStateReceived(from: String, payload: CallStatePayload)
+    case callActionReceived(from: String, payload: CallActionPayload)
+    case smsReceived(from: String, payload: SmsReceivedPayload)
+    case smsSendRequested(from: String, payload: SmsSendPayload)
+    case smsSendResultReceived(from: String, payload: SmsSendResultPayload)
     case transferStarted(TransferRecord)
     case transferProgress(id: String, bytes: Int64, total: Int64)
     case transferCompleted(CompletedIncomingTransfer, from: String)
@@ -188,6 +193,14 @@ public actor SyncEngine {
 
     public func sendFileDownloadRequest(path: String) async {
         try? await sendControl(.fileDownloadReq(FileDownloadRequestPayload(path: path)))
+    }
+
+    public func sendCallAction(_ action: String, number: String? = nil) async {
+        try? await sendControl(.callAction(CallActionPayload(action: action, number: number)))
+    }
+
+    public func sendSms(to: String, body: String, requestId: String = UUID().uuidString.lowercased()) async {
+        try? await sendControl(.smsSend(SmsSendPayload(to: to, body: body, requestId: requestId)))
     }
 
     public func sendClipboardText(_ text: String, forceNotify: Bool = false) async {
@@ -518,6 +531,16 @@ public actor SyncEngine {
             continuation.yield(.fileListReceived(from: senderName, payload: payload))
         case .fileDownloadReq(let payload):
             continuation.yield(.fileDownloadRequested(from: senderName, payload: payload))
+        case .callState(let payload):
+            continuation.yield(.callStateReceived(from: senderName, payload: payload))
+        case .callAction(let payload):
+            continuation.yield(.callActionReceived(from: senderName, payload: payload))
+        case .smsReceived(let payload):
+            continuation.yield(.smsReceived(from: senderName, payload: payload))
+        case .smsSend(let payload):
+            continuation.yield(.smsSendRequested(from: senderName, payload: payload))
+        case .smsSendResult(let payload):
+            continuation.yield(.smsSendResultReceived(from: senderName, payload: payload))
         case .transferInit(let initPayload):
             do {
                 _ = try await receiver.beginTransfer(initPayload, maxBytes: preferences.maxTransferBytes)

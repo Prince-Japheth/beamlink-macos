@@ -707,7 +707,8 @@ public final class AppViewModel: ObservableObject {
             guard preferences.syncNotifications else { return }
             let title = payload.title.isEmpty ? payload.appName : "\(payload.appName) • \(payload.title)"
             let body = payload.body.isEmpty ? payload.title : payload.body
-            notifications.notify(title: title, body: body, sound: false)
+            let iconData = payload.appIconBase64.flatMap { Data(base64Encoded: $0) }
+            notifications.notify(title: title, body: body, sound: false, iconPngData: iconData)
         case .transferStarted(let record):
             activeTransfers.removeAll { $0.id == record.id }
             activeTransfers.insert(record, at: 0)

@@ -21,6 +21,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
 
     private var settingsWindow: NSWindow?
     private var screenShareWindow: NSWindow?
+    private var aboutWindow: NSWindow?
     private var cancellables = Set<AnyCancellable>()
     private var globalMouseMonitor: Any?
     private var localKeyMonitor: Any?
@@ -59,6 +60,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         let rootView = MenuBarPopoverView(
             viewModel: viewModel,
             onOpenSettings: { [weak self] in self?.openSettings() },
+            onOpenAbout: { [weak self] in self?.openAbout() },
             onOpenScreenShare: { [weak self] in self?.openScreenShare() },
             onClosePanel: { [weak self] in self?.closePanel() },
             onContentSizeChanged: { [weak self] in self?.scheduleResizePanelToFit() }
@@ -169,6 +171,34 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
+    func openAbout() {
+        closePanel()
+        if aboutWindow == nil {
+            let hosting = NSHostingController(rootView: BeamLinkAboutView())
+            hosting.safeAreaRegions = []
+            let window = NSWindow(contentViewController: hosting)
+            window.title = "About BeamLink"
+            window.styleMask = [.titled, .closable, .fullSizeContentView]
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.isMovableByWindowBackground = true
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.setContentSize(NSSize(width: 290, height: 275))
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            aboutWindow = window
+        }
+        if let window = aboutWindow {
+            window.setContentSize(NSSize(width: 290, height: 275))
+            window.layoutIfNeeded()
+            centerWindowOnActiveScreen(window)
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+        }
+    }
+
     func openScreenShare() {
         closePanel()
         if screenShareWindow == nil {
@@ -202,12 +232,11 @@ final class StatusBarController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         guard let win = notification.object as? NSWindow else { return }
-        if win === screenShareWindow {
-            if settingsWindow?.isVisible != true {
-                NSApp.setActivationPolicy(.accessory)
-            }
-        } else if win === settingsWindow {
-            if screenShareWindow?.isVisible != true {
+        if win === screenShareWindow || win === settingsWindow || win === aboutWindow {
+            let anyVisible = (screenShareWindow?.isVisible == true && win !== screenShareWindow)
+                || (settingsWindow?.isVisible == true && win !== settingsWindow)
+                || (aboutWindow?.isVisible == true && win !== aboutWindow)
+            if !anyVisible {
                 NSApp.setActivationPolicy(.accessory)
             }
         }

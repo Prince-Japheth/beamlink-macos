@@ -579,14 +579,14 @@ public struct MenuBarPopoverView: View {
         HStack(spacing: 10) {
             ZStack {
                 Circle()
-                    .fill(isActive ? activeColor : Color.primary.opacity(0.14))
-                    .frame(width: 34, height: 34)
+                    .fill(isActive ? activeColor : Color.primary.opacity(0.16))
+                    .frame(width: 42, height: 42)
                 if let iconsax {
-                    IconsaxIcon(iconsax, size: 15)
+                    IconsaxIcon(iconsax, size: 18)
                         .foregroundStyle(isActive ? Color.white : Color.primary)
                 } else if let systemIcon {
                     Image(systemName: systemIcon)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(isActive ? Color.white : Color.primary)
                 }
             }
@@ -603,9 +603,9 @@ public struct MenuBarPopoverView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Capsule())
     }
 

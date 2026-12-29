@@ -197,6 +197,86 @@ public struct FileDownloadRequestPayload: Codable, Sendable, Equatable {
     }
 }
 
+public struct CallStatePayload: Codable, Sendable, Equatable {
+    public var type: String = "call_state"
+    public let state: String // "ringing", "offhook", "idle"
+    public let number: String
+    public let contactName: String?
+    public let timestamp: Int64
+
+    public init(
+        state: String,
+        number: String,
+        contactName: String? = nil,
+        timestamp: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) {
+        self.state = state
+        self.number = number
+        self.contactName = contactName
+        self.timestamp = timestamp
+    }
+}
+
+public struct CallActionPayload: Codable, Sendable, Equatable {
+    public var type: String = "call_action"
+    public let action: String // "answer", "reject", "hangup", "dial"
+    public let number: String?
+
+    public init(action: String, number: String? = nil) {
+        self.action = action
+        self.number = number
+    }
+}
+
+public struct SmsReceivedPayload: Codable, Sendable, Equatable, Identifiable {
+    public var type: String = "sms_received"
+    public let id: String
+    public let sender: String
+    public let contactName: String?
+    public let body: String
+    public let timestamp: Int64
+
+    public init(
+        id: String = UUID().uuidString.lowercased(),
+        sender: String,
+        contactName: String? = nil,
+        body: String,
+        timestamp: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) {
+        self.id = id
+        self.sender = sender
+        self.contactName = contactName
+        self.body = body
+        self.timestamp = timestamp
+    }
+}
+
+public struct SmsSendPayload: Codable, Sendable, Equatable {
+    public var type: String = "sms_send"
+    public let to: String
+    public let body: String
+    public let requestId: String
+
+    public init(to: String, body: String, requestId: String = UUID().uuidString.lowercased()) {
+        self.to = to
+        self.body = body
+        self.requestId = requestId
+    }
+}
+
+public struct SmsSendResultPayload: Codable, Sendable, Equatable {
+    public var type: String = "sms_send_result"
+    public let requestId: String
+    public let success: Bool
+    public let error: String?
+
+    public init(requestId: String, success: Bool, error: String? = nil) {
+        self.requestId = requestId
+        self.success = success
+        self.error = error
+    }
+}
+
 public struct TransferInitPayload: Codable, Sendable, Equatable {
     public var type: String = "transfer_init"
     public let transferId: String
@@ -379,6 +459,11 @@ public enum ControlMessage: Sendable, Equatable {
     case fileListReq(FileListRequestPayload)
     case fileListRes(FileListResponsePayload)
     case fileDownloadReq(FileDownloadRequestPayload)
+    case callState(CallStatePayload)
+    case callAction(CallActionPayload)
+    case smsReceived(SmsReceivedPayload)
+    case smsSend(SmsSendPayload)
+    case smsSendResult(SmsSendResultPayload)
     case transferInit(TransferInitPayload)
     case transferAck(TransferAckPayload)
     case transferComplete(TransferCompletePayload)
@@ -405,6 +490,11 @@ public enum ControlMessage: Sendable, Equatable {
         case .fileListReq(let p): return try encoder.encode(p)
         case .fileListRes(let p): return try encoder.encode(p)
         case .fileDownloadReq(let p): return try encoder.encode(p)
+        case .callState(let p): return try encoder.encode(p)
+        case .callAction(let p): return try encoder.encode(p)
+        case .smsReceived(let p): return try encoder.encode(p)
+        case .smsSend(let p): return try encoder.encode(p)
+        case .smsSendResult(let p): return try encoder.encode(p)
         case .transferInit(let p): return try encoder.encode(p)
         case .transferAck(let p): return try encoder.encode(p)
         case .transferComplete(let p): return try encoder.encode(p)
@@ -430,6 +520,11 @@ public enum ControlMessage: Sendable, Equatable {
         case "file_list_req": return .fileListReq(try decoder.decode(FileListRequestPayload.self, from: data))
         case "file_list_res": return .fileListRes(try decoder.decode(FileListResponsePayload.self, from: data))
         case "file_download_req": return .fileDownloadReq(try decoder.decode(FileDownloadRequestPayload.self, from: data))
+        case "call_state": return .callState(try decoder.decode(CallStatePayload.self, from: data))
+        case "call_action": return .callAction(try decoder.decode(CallActionPayload.self, from: data))
+        case "sms_received": return .smsReceived(try decoder.decode(SmsReceivedPayload.self, from: data))
+        case "sms_send": return .smsSend(try decoder.decode(SmsSendPayload.self, from: data))
+        case "sms_send_result": return .smsSendResult(try decoder.decode(SmsSendResultPayload.self, from: data))
         case "transfer_init": return .transferInit(try decoder.decode(TransferInitPayload.self, from: data))
         case "transfer_ack": return .transferAck(try decoder.decode(TransferAckPayload.self, from: data))
         case "transfer_complete": return .transferComplete(try decoder.decode(TransferCompletePayload.self, from: data))

@@ -228,12 +228,10 @@ public struct MenuBarPopoverView: View {
             }
             .background {
                 RealBehindWindowBlur(
-                    cornerRadius: 34,
-                    opacity: min(0.88, 0.58 + tintOpacity * 0.6),
-                    tint: colorScheme == .dark ? .black : .white,
-                    tintAlpha: 0.14
+                    cornerRadius: 36,
+                    material: .hudWindow
                 )
-                .padding(-8)
+                .padding(-12)
                 .allowsHitTesting(false)
             }
         }
@@ -725,32 +723,30 @@ private struct BeamGlassContainer<Content: View>: View {
     }
 }
 
-/// Genuine macOS WindowServer behind-window blur (unlike SwiftUI `.blur` on a material,
-/// which rasterizes the material and disables live desktop blurring).
+/// Genuine macOS WindowServer behind-window blur.
+/// `alphaValue` MUST stay 1.0 — setting alpha < 1.0 disables WindowServer's live blur pass.
 private struct RealBehindWindowBlur: NSViewRepresentable {
     let cornerRadius: CGFloat
-    let opacity: Double
-    let tint: NSColor
-    let tintAlpha: CGFloat
+    let material: NSVisualEffectView.Material
 
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.blendingMode = .behindWindow
-        view.material = .hudWindow
+        view.material = material
         view.state = .active
+        view.alphaValue = 1.0
         view.wantsLayer = true
+        view.layer?.backgroundColor = nil
         view.layer?.cornerRadius = cornerRadius
         view.layer?.cornerCurve = .continuous
         view.layer?.masksToBounds = true
-        view.layer?.backgroundColor = tint.withAlphaComponent(tintAlpha).cgColor
-        view.alphaValue = CGFloat(opacity)
         return view
     }
 
     func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.material = material
+        view.alphaValue = 1.0
         view.layer?.cornerRadius = cornerRadius
-        view.layer?.backgroundColor = tint.withAlphaComponent(tintAlpha).cgColor
-        view.alphaValue = CGFloat(opacity)
     }
 }
 

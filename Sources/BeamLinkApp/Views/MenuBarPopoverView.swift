@@ -47,7 +47,7 @@ public struct MenuBarPopoverView: View {
     }
 
     private var layoutTrigger: String {
-        "\(viewModel.activeTransfers.count)-\(viewModel.recentTransfers.count)-\(viewModel.isRinging)-\(viewModel.lastFeedback ?? "")-\(viewModel.peers.count)-\(viewModel.screenShareRole)-\(glassStyle.rawValue)-\(useModularGlass)"
+        "\(viewModel.activeTransfers.count)-\(viewModel.recentTransfers.count)-\(viewModel.isRinging)-\(viewModel.activeCall?.state ?? "none")-\(viewModel.lastFeedback ?? "")-\(viewModel.peers.count)-\(viewModel.screenShareRole)-\(glassStyle.rawValue)-\(useModularGlass)"
     }
 
     public var body: some View {
@@ -99,6 +99,19 @@ public struct MenuBarPopoverView: View {
                         .beamControlCenterModule(
                             interactive: true,
                             accentTint: .red.opacity(0.30),
+                            in: Capsule()
+                        )
+                }
+
+                // Conditional Incoming / Active Call capsule
+                if let call = viewModel.activeCall {
+                    callBanner(call)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .beamControlCenterModule(
+                            interactive: true,
+                            accentTint: (call.state == "ringing" ? Color.green : Color.blue).opacity(0.24),
                             in: Capsule()
                         )
                 }
@@ -275,6 +288,13 @@ public struct MenuBarPopoverView: View {
                     .background(Color.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
 
+            if let call = viewModel.activeCall {
+                callBanner(call)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background((call.state == "ringing" ? Color.green : Color.blue).opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+
             Divider()
             devicesSection(isGlass: glassStyle != .off)
             Divider()
@@ -432,6 +452,45 @@ public struct MenuBarPopoverView: View {
                 viewModel.stopRinging()
             }
             .controlSize(.small)
+        }
+    }
+
+    private func callBanner(_ call: CallStatePayload) -> some View {
+        let label = call.contactName?.isEmpty == false ? call.contactName! : (call.number.isEmpty ? "Unknown Caller" : call.number)
+        return HStack(spacing: 8) {
+            Image(systemName: call.state == "ringing" ? "phone.arrow.down.left.fill" : "phone.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(call.state == "ringing" ? .green : .blue)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(label)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                Text(call.state == "ringing" ? "Incoming call" : "On call")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if call.state == "ringing" {
+                Button("Answer") {
+                    viewModel.sendCallAction("answer")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
+                .controlSize(.mini)
+                Button("Decline") {
+                    viewModel.sendCallAction("reject")
+                }
+                .buttonStyle(.bordered)
+                .tint(.red)
+                .controlSize(.mini)
+            } else {
+                Button("End") {
+                    viewModel.sendCallAction("hangup")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+                .controlSize(.mini)
+            }
         }
     }
 

@@ -121,6 +121,15 @@ public final class AppViewModel: ObservableObject {
         wireScreenShareCallbacks()
         clipboardMonitor.start()
         observeEngine()
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.reconnectEngine()
+            }
+        }
         Task { await reconnectEngine() }
     }
 

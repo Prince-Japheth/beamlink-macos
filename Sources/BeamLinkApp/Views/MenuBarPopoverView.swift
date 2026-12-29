@@ -226,18 +226,12 @@ public struct MenuBarPopoverView: View {
                 }
             }
             .background {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 34, style: .continuous)
-                        .fill(.thickMaterial)
-                    RoundedRectangle(cornerRadius: 34, style: .continuous)
-                        .fill(.thickMaterial)
-                    RoundedRectangle(cornerRadius: 34, style: .continuous)
-                        .fill(colorScheme == .dark ? Color.black.opacity(0.08) : Color.white.opacity(0.08))
-                }
-                .opacity(min(0.95, 0.85 + tintOpacity * 0.35))
-                .blur(radius: 18)
-                .padding(-6)
-                .allowsHitTesting(false)
+                RoundedRectangle(cornerRadius: 34, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .opacity(min(0.85, 0.58 + tintOpacity * 0.6))
+                    .blur(radius: 16)
+                    .padding(-6)
+                    .allowsHitTesting(false)
             }
         }
     }

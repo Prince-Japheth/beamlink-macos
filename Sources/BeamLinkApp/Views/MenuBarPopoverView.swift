@@ -1,3 +1,4 @@
+import AppKit
 import BeamCore
 import BeamPlatform
 import SwiftUI
@@ -226,16 +227,14 @@ public struct MenuBarPopoverView: View {
                 }
             }
             .background {
-                RoundedRectangle(cornerRadius: 34, style: .continuous)
-                    .fill(.regularMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 34, style: .continuous)
-                            .fill(colorScheme == .dark ? Color.black.opacity(0.14) : Color.white.opacity(0.14))
-                    )
-                    .opacity(min(0.90, 0.68 + tintOpacity * 0.5))
-                    .blur(radius: 16)
-                    .padding(-6)
-                    .allowsHitTesting(false)
+                RealBehindWindowBlur(
+                    cornerRadius: 34,
+                    opacity: min(0.88, 0.58 + tintOpacity * 0.6),
+                    tint: colorScheme == .dark ? .black : .white,
+                    tintAlpha: 0.14
+                )
+                .padding(-8)
+                .allowsHitTesting(false)
             }
         }
     }
@@ -723,6 +722,35 @@ private struct BeamGlassContainer<Content: View>: View {
         #else
         content()
         #endif
+    }
+}
+
+/// Genuine macOS WindowServer behind-window blur (unlike SwiftUI `.blur` on a material,
+/// which rasterizes the material and disables live desktop blurring).
+private struct RealBehindWindowBlur: NSViewRepresentable {
+    let cornerRadius: CGFloat
+    let opacity: Double
+    let tint: NSColor
+    let tintAlpha: CGFloat
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.blendingMode = .behindWindow
+        view.material = .hudWindow
+        view.state = .active
+        view.wantsLayer = true
+        view.layer?.cornerRadius = cornerRadius
+        view.layer?.cornerCurve = .continuous
+        view.layer?.masksToBounds = true
+        view.layer?.backgroundColor = tint.withAlphaComponent(tintAlpha).cgColor
+        view.alphaValue = CGFloat(opacity)
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.layer?.cornerRadius = cornerRadius
+        view.layer?.backgroundColor = tint.withAlphaComponent(tintAlpha).cgColor
+        view.alphaValue = CGFloat(opacity)
     }
 }
 

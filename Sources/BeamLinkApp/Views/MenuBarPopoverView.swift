@@ -32,7 +32,7 @@ public struct MenuBarPopoverView: View {
     }
 
     private var useModularGlass: Bool {
-        false
+        glassStyle != .off && viewModel.preferences.liquidGlassModularLayout
     }
 
     private var hasTransfersOrFeedback: Bool {
@@ -127,22 +127,43 @@ public struct MenuBarPopoverView: View {
                     screenShareRow(modular: true)
                 }
 
-                // Auto-sync pill (Control Center Display / Sound silhouette)
-                Toggle("Auto-sync clipboard", isOn: Binding(
-                    get: { viewModel.preferences.autoSyncEnabled },
-                    set: { viewModel.toggleAutoSync($0) }
-                ))
-                .toggleStyle(.switch)
-                .font(.subheadline.weight(.medium))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .beamGlassSurface(
-                    style: glassStyle,
-                    tintOpacity: tintOpacity,
-                    interactive: true,
-                    in: Capsule()
-                )
+                // Auto-sync pills (Control Center Display / Sound silhouette)
+                VStack(spacing: 8) {
+                    Toggle("Auto-sync clipboard", isOn: Binding(
+                        get: { viewModel.preferences.autoSyncEnabled },
+                        set: { viewModel.toggleAutoSync($0) }
+                    ))
+                    .toggleStyle(.switch)
+                    .font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .beamGlassSurface(
+                        style: glassStyle,
+                        tintOpacity: tintOpacity,
+                        interactive: true,
+                        in: Capsule()
+                    )
+
+                    Toggle("Sync notifications", isOn: Binding(
+                        get: { viewModel.preferences.syncNotifications },
+                        set: {
+                            viewModel.preferences.syncNotifications = $0
+                            viewModel.savePreferences()
+                        }
+                    ))
+                    .toggleStyle(.switch)
+                    .font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .beamGlassSurface(
+                        style: glassStyle,
+                        tintOpacity: tintOpacity,
+                        interactive: true,
+                        in: Capsule()
+                    )
+                }
 
                 // Conditional Transfers & Feedback squircle card
                 if hasTransfersOrFeedback {
@@ -268,12 +289,24 @@ public struct MenuBarPopoverView: View {
                 screenShareRow(modular: false)
             }
 
-            Toggle("Auto-sync clipboard", isOn: Binding(
-                get: { viewModel.preferences.autoSyncEnabled },
-                set: { viewModel.toggleAutoSync($0) }
-            ))
-            .toggleStyle(.switch)
-            .font(.subheadline)
+            VStack(spacing: 6) {
+                Toggle("Auto-sync clipboard", isOn: Binding(
+                    get: { viewModel.preferences.autoSyncEnabled },
+                    set: { viewModel.toggleAutoSync($0) }
+                ))
+                .toggleStyle(.switch)
+                .font(.subheadline)
+
+                Toggle("Sync notifications", isOn: Binding(
+                    get: { viewModel.preferences.syncNotifications },
+                    set: {
+                        viewModel.preferences.syncNotifications = $0
+                        viewModel.savePreferences()
+                    }
+                ))
+                .toggleStyle(.switch)
+                .font(.subheadline)
+            }
 
             if !viewModel.activeTransfers.isEmpty || !viewModel.recentTransfers.isEmpty {
                 Divider()

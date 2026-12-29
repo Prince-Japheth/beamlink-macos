@@ -89,6 +89,25 @@ public enum MacInputInjector {
         case "media":
             guard let action = event.key?.lowercased() else { return }
             postMediaKey(action)
+        case "three_finger_swipe":
+            guard let dir = event.key?.lowercased() else { return }
+            let code: CGKeyCode?
+            switch dir {
+            case "left":  code = 124 // Ctrl + Right Arrow (next Space, natural swipe left)
+            case "right": code = 123 // Ctrl + Left Arrow (previous Space, natural swipe right)
+            case "up":    code = 126 // Ctrl + Up Arrow (Mission Control)
+            case "down":  code = 125 // Ctrl + Down Arrow (App Exposé)
+            default:      code = nil
+            }
+            if let code,
+               let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
+               let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false) {
+                down.flags = .maskControl
+                up.flags = .maskControl
+                down.post(tap: .cghidEventTap)
+                up.post(tap: .cghidEventTap)
+                logger.info("Injected three_finger_swipe '\(dir, privacy: .public)'")
+            }
         case "scroll":
             let rawY = event.dy * 18.0
             let rawX = event.dx * 18.0

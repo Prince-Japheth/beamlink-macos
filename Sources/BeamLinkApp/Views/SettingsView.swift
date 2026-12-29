@@ -35,6 +35,14 @@ public struct SettingsWindowView: View {
                     }
                 }
 
+            CallsSmsView(viewModel: viewModel)
+                .tabItem {
+                    HStack(spacing: 4) {
+                        IconsaxIcon("call", size: 14)
+                        Text("Calls & SMS")
+                    }
+                }
+
             SettingsView(viewModel: viewModel)
                 .tabItem {
                     HStack(spacing: 4) {

@@ -78,8 +78,9 @@ public struct SettingsView: View {
                 if viewModel.preferences.liquidGlassStyle != .off {
                     Toggle("Floating Control Center modules", isOn: Binding(
                         get: { viewModel.preferences.liquidGlassModularLayout },
-                        set: {
-                            viewModel.preferences.liquidGlassModularLayout = $0
+                        set: { enabled in
+                            viewModel.preferences.liquidGlassModularLayout = enabled
+                            viewModel.preferences.liquidGlassStyle = enabled ? .clear : .regular
                             viewModel.savePreferences()
                         }
                     ))

@@ -31,6 +31,11 @@ public final class AppViewModel: ObservableObject {
     @Published public var lastFeedback: String?
 
     public var onOpenPanelRequested: (() -> Void)?
+    public let voiceTalk = VoiceTalkManager()
+    @Published public var isVoiceRecording: Bool = false
+    @Published public var isVoicePlaying: Bool = false
+    @Published public var voiceElapsedSeconds: Int = 0
+    private var voiceTimer: Timer?
     private let keychain = KeychainStore()
     private let notifications = NotificationManager()
     private let screenShare = WebRTCScreenShareManager()
@@ -446,6 +451,68 @@ public final class AppViewModel: ObservableObject {
         lastFeedback = "Ringing stopped."
     }
 
+    public func startVoiceTalk() {
+        guard !isVoiceRecording else { return }
+        voiceTalk.onAutoStop = { [weak self] url in
+            Task { @MainActor [weak self] in
+                self?.finishVoiceTalk(url: url)
+            }
+        }
+        guard voiceTalk.startRecording() else {
+            lastFeedback = "Microphone unavailable — check macOS Microphone permission."
+            return
+        }
+        isVoiceRecording = true
+        voiceElapsedSeconds = 0
+        voiceTimer?.invalidate()
+        voiceTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.isVoiceRecording else { return }
+                self.voiceElapsedSeconds = Int(self.voiceTalk.recordingElapsed)
+            }
+        }
+        lastFeedback = "Recording voice… release to send"
+    }
+
+    public func stopAndSendVoiceTalk() {
+        guard isVoiceRecording else { return }
+        let url = voiceTalk.stopRecording()
+        finishVoiceTalk(url: url)
+    }
+
+    private func finishVoiceTalk(url: URL?) {
+        voiceTimer?.invalidate()
+        voiceTimer = nil
+        isVoiceRecording = false
+        voiceElapsedSeconds = 0
+        guard let url else {
+            lastFeedback = "Hold longer to send a voice message."
+            return
+        }
+        lastFeedback = "Sending voice message…"
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.engine.sendFile(
+                    fileURL: url,
+                    kind: .voiceNote,
+                    fileName: "voice.m4a",
+                    mimeType: "audio/mp4",
+                    putInClipboard: false,
+                    deleteWhenFinished: true
+                )
+            } catch {
+                try? FileManager.default.removeItem(at: url)
+                self.lastFeedback = "Voice send failed: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    public func stopVoicePlayback() {
+        voiceTalk.stopPlayback()
+        isVoicePlaying = false
+    }
+
     private func currentIceConfig() -> IceServerConfig {
         IceServerConfig(
             turnUrl: preferences.turnUrl,
@@ -637,14 +704,16 @@ public final class AppViewModel: ObservableObject {
         case .transferStarted(let record):
             activeTransfers.removeAll { $0.id == record.id }
             activeTransfers.insert(record, at: 0)
-            let verb = record.direction == .outgoing ? "Sending" : "Receiving"
-            notifications.showTransferProgress(
-                id: record.id,
-                title: "\(verb) \(record.fileName)",
-                body: "\(formatBytes(record.totalBytes)) • Track progress in BeamLink",
-                progress: 0
-            )
-            lastNotifiedProgress[record.id] = (Date(), 0)
+            if record.kind != .voiceNote {
+                let verb = record.direction == .outgoing ? "Sending" : "Receiving"
+                notifications.showTransferProgress(
+                    id: record.id,
+                    title: "\(verb) \(record.fileName)",
+                    body: "\(formatBytes(record.totalBytes)) • Track progress in BeamLink",
+                    progress: 0
+                )
+                lastNotifiedProgress[record.id] = (Date(), 0)
+            }
         case .transferProgress(let id, let bytes, _):
             // Update in-popover progress bar only — macOS re-banners every UNNotificationRequest update,
             // so posting progress notifications repeatedly spams the user during large transfers.
@@ -654,6 +723,12 @@ public final class AppViewModel: ObservableObject {
         case .transferCompleted(let completed, let from):
             activeTransfers.removeAll { $0.id == completed.transferId }
             lastNotifiedProgress.removeValue(forKey: completed.transferId)
+            if completed.kind == .voiceNote {
+                voiceTalk.playIncoming(fileURL: completed.fileURL)
+                isVoicePlaying = voiceTalk.isPlaying
+                lastFeedback = "Playing voice message from \(from)…"
+                return
+            }
             var preview: String?
             if completed.kind == .clipboardTextLarge,
                let text = try? String(contentsOf: completed.fileURL, encoding: .utf8) {
@@ -691,6 +766,10 @@ public final class AppViewModel: ObservableObject {
             lastNotifiedProgress.removeValue(forKey: id)
             if let idx = activeTransfers.firstIndex(where: { $0.id == id }) {
                 var finished = activeTransfers.remove(at: idx)
+                if finished.kind == .voiceNote {
+                    lastFeedback = "Voice message sent."
+                    return
+                }
                 finished.transferredBytes = finished.totalBytes
                 finished.status = .completed
                 appendHistory(finished)

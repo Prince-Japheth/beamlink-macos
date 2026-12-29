@@ -294,7 +294,7 @@ public struct RemoteFileBrowserView: View {
         case "mp3", "m4a", "wav", "flac", "ogg": return .orange
         case "pdf": return .red
         default: return .secondary
-        }
+    }
     }
 
     private static func isPermissionError(_ message: String) -> Bool {

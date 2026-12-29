@@ -38,7 +38,7 @@ public struct ScreenShareViewerWindow: View {
                             .frame(width: 22, height: 22)
                     }
                     .buttonStyle(.borderless)
-                    .help("Android Back (or right-click)")
+                    .beamTooltip("Android Back (or right-click)", edge: .bottom)
 
                     Button {
                         viewModel.sendRemoteControl(RemoteControlEvent(kind: "nav", key: "home"))
@@ -47,7 +47,7 @@ public struct ScreenShareViewerWindow: View {
                             .frame(width: 22, height: 22)
                     }
                     .buttonStyle(.borderless)
-                    .help("Android Home")
+                    .beamTooltip("Android Home", edge: .bottom)
 
                     Button {
                         viewModel.sendRemoteControl(RemoteControlEvent(kind: "nav", key: "recents"))
@@ -57,7 +57,7 @@ public struct ScreenShareViewerWindow: View {
                             .frame(width: 22, height: 22)
                     }
                     .buttonStyle(.borderless)
-                    .help("Android Recents")
+                    .beamTooltip("Android Recents", edge: .bottom)
 
                     Button {
                         toggleOrientationToken += 1
@@ -66,7 +66,7 @@ public struct ScreenShareViewerWindow: View {
                             .frame(width: 22, height: 22)
                     }
                     .buttonStyle(.borderless)
-                    .help("Rotate window (Portrait / Landscape)")
+                    .beamTooltip("Rotate window", edge: .bottom)
                 }
 
                 Button {
@@ -76,7 +76,7 @@ public struct ScreenShareViewerWindow: View {
                         .font(.caption.weight(.medium))
                 }
                 .controlSize(.small)
-                .help(viewModel.isRemoteAudioMuted ? "Unmute device audio" : "Mute device audio")
+                .beamTooltip(viewModel.isRemoteAudioMuted ? "Unmute audio" : "Mute audio", edge: .bottom)
 
                 Button("Stop", role: .destructive) {
                     viewModel.stopScreenShare()

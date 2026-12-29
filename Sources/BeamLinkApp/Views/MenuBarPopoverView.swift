@@ -57,7 +57,14 @@ public struct MenuBarPopoverView: View {
         }
         .frame(width: useModularGlass ? 360 : 340)
             .fixedSize(horizontal: true, vertical: true)
-            .padding(54)
+            .padding(
+                EdgeInsets(
+                    top: useModularGlass ? 18 : 6,
+                    leading: useModularGlass ? 28 : 20,
+                    bottom: 24,
+                    trailing: useModularGlass ? 28 : 20
+                )
+            )
             .onChange(of: layoutTrigger) { _, _ in
                 onContentSizeChanged()
             }

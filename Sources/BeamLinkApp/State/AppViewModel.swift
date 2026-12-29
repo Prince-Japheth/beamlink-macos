@@ -598,8 +598,12 @@ public final class AppViewModel: ObservableObject {
             }
             .prefix(200)
             return FileListResponsePayload(requestId: request.requestId, path: dirURL.path, entries: Array(entries))
-        } catch {
-            return FileListResponsePayload(requestId: request.requestId, path: request.path, entries: [], error: error.localizedDescription)
+        } catch let error as NSError {
+            let folderName = dirURL.lastPathComponent.isEmpty ? "folder" : dirURL.lastPathComponent
+            let isPermError = error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoPermissionError
+                || error.domain == NSPOSIXErrorDomain && (error.code == Int(EPERM) || error.code == Int(EACCES))
+            let errText = isPermError ? "__PERMISSION_DENIED__:\(folderName)" : error.localizedDescription
+            return FileListResponsePayload(requestId: request.requestId, path: request.path, entries: [], error: errText)
         }
     }
 
@@ -798,9 +802,37 @@ public final class AppViewModel: ObservableObject {
             let iconData = payload.appIconBase64.flatMap { Data(base64Encoded: $0) }
             notifications.notify(title: title, body: body, sound: false, iconPngData: iconData)
         case .fileListRequested(_, let payload):
-            let response = buildLocalFileListResponse(request: payload)
-            Task { [weak self] in
-                await self?.engine.sendFileListResponse(response)
+            let folderName = URL(fileURLWithPath: payload.path).lastPathComponent
+            let displayName = folderName.isEmpty ? "Mac" : folderName
+            let finishedLock = NSLock()
+            var finished = false
+            // If listing blocks > 0.6s on macOS TCC folder permission prompt, notify Android immediately
+            if !payload.path.isEmpty {
+                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                    finishedLock.lock()
+                    let stillRunning = !finished
+                    finishedLock.unlock()
+                    guard stillRunning else { return }
+                    let promptPayload = FileListResponsePayload(
+                        requestId: payload.requestId,
+                        path: payload.path,
+                        entries: [],
+                        error: "__PERMISSION_PROMPT__:\(displayName)"
+                    )
+                    Task { [weak self] in
+                        await self?.engine.sendFileListResponse(promptPayload)
+                    }
+                }
+            }
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self else { return }
+                let response = self.buildLocalFileListResponse(request: payload)
+                finishedLock.lock()
+                finished = true
+                finishedLock.unlock()
+                Task { [weak self] in
+                    await self?.engine.sendFileListResponse(response)
+                }
             }
         case .fileListReceived(_, let payload):
             isLoadingRemoteFiles = false

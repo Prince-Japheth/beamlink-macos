@@ -914,10 +914,16 @@ public final class AppViewModel: ObservableObject {
             }
         case .notificationMirrorReceived(_, let payload):
             guard preferences.syncNotifications else { return }
-            let title = payload.title.isEmpty ? payload.appName : "\(payload.appName) • \(payload.title)"
+            let trimmedTitle = payload.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let title: String
+            if trimmedTitle.isEmpty || trimmedTitle.caseInsensitiveCompare(payload.appName) == .orderedSame {
+                title = payload.appName
+            } else {
+                title = "\(payload.appName) • \(trimmedTitle)"
+            }
             let body = payload.body.isEmpty ? payload.title : payload.body
             let iconData = payload.appIconBase64.flatMap { Data(base64Encoded: $0) }
-            notifications.notifyMirrored(title: title, body: body, appName: payload.appName, iconPngData: iconData)
+            notifications.notifyMirrored(id: payload.id, title: title, body: body, appName: payload.appName, iconPngData: iconData)
         case .callStateReceived(_, let payload):
             if payload.state == "idle" {
                 activeCall = nil

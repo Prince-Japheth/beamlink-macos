@@ -165,12 +165,10 @@ public struct SettingsView: View {
                             viewModel.chooseDownloadsFolder()
                         }
                         .controlSize(.small)
-                        .help("Pick a folder for received files")
                         Button("Reset") {
                             viewModel.resetDownloadsFolder()
                         }
                         .controlSize(.small)
-                        .help("Reset to ~/Downloads/BeamLink")
                     }
                 }
                 Toggle("Launch at login", isOn: Binding(

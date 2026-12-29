@@ -32,6 +32,7 @@ public final class WebRTCScreenShareManager: NSObject, @unchecked Sendable {
     private var pendingRemoteIce: [RTCIceCandidate] = []
     private var hasRemoteDescription = false
     private var statsLoggedForSession: String?
+    private var disconnectWorkItem: DispatchWorkItem?
 
     public private(set) var activeSessionId: String?
     public private(set) var role: ScreenShareRole = .idle
@@ -416,15 +417,37 @@ extension WebRTCScreenShareManager: RTCPeerConnectionDelegate {
         Self.logger.info("ICE state -> \(newState.rawValue, privacy: .public)")
         switch newState {
         case .connected, .completed:
+            disconnectWorkItem?.cancel()
+            disconnectWorkItem = nil
             applyHighQualitySenderParameters()
             if let sid = activeSessionId {
                 scheduleStatsLog(sessionId: sid)
             }
             onStateChanged?(role, role == .sharing ? "Sharing screen (P2P live)" : "Viewing screen (P2P live)")
-        case .failed:
-            onStateChanged?(role, "Connection failed (try configuring TURN)")
+        case .failed, .closed:
+            disconnectWorkItem?.cancel()
+            disconnectWorkItem = nil
+            guard peerConnection === self.peerConnection, role != .idle else { return }
+            let sid = activeSessionId
+            Task { @MainActor [weak self] in
+                guard let self, self.activeSessionId == sid, self.role != .idle else { return }
+                await self.stopInternal(sendSignal: false)
+                self.onSessionStopped?("Screen share ended (peer disconnected).")
+            }
         case .disconnected:
             onStateChanged?(role, "Reconnecting stream...")
+            disconnectWorkItem?.cancel()
+            let sid = activeSessionId
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, self.activeSessionId == sid, self.role != .idle else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeSessionId == sid, self.role != .idle else { return }
+                    await self.stopInternal(sendSignal: false)
+                    self.onSessionStopped?("Screen share ended (peer disconnected).")
+                }
+            }
+            disconnectWorkItem = work
+            queue.asyncAfter(deadline: .now() + 3.0, execute: work)
         default:
             break
         }

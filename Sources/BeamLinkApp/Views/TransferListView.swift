@@ -29,7 +29,7 @@ public struct TransferListView: View {
                                     .foregroundStyle(.secondary)
                             }
                             .buttonStyle(.borderless)
-                            .help("Cancel transfer")
+                            .beamTooltip("Cancel transfer")
                         }
                         ProgressView(value: item.progress)
                             .progressViewStyle(.linear)
@@ -74,7 +74,7 @@ public struct TransferListView: View {
                             IconsaxIcon("copy", size: 13)
                         }
                         .buttonStyle(.borderless)
-                        .help("Copy again")
+                        .beamTooltip("Copy again")
                         if let path = item.localFilePath {
                             Button {
                                 viewModel.revealInFinder(path)
@@ -82,7 +82,7 @@ public struct TransferListView: View {
                                 IconsaxIcon("folder-open", size: 13)
                             }
                             .buttonStyle(.borderless)
-                            .help("Reveal in Finder")
+                            .beamTooltip("Reveal in Finder")
                         }
                     }
                 }

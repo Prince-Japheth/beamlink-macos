@@ -224,14 +224,6 @@ public struct MenuBarPopoverView: View {
                     )
                 }
             }
-            .background {
-                RoundedRectangle(cornerRadius: 34, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .opacity(min(0.95, 0.58 + tintOpacity * 0.9))
-                    .blur(radius: 14)
-                    .padding(-14)
-                    .allowsHitTesting(false)
-            }
         }
     }
 

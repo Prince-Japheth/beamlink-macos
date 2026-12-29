@@ -23,6 +23,8 @@ public final class AppViewModel: ObservableObject {
     @Published public var preferences: SyncPreferences
     @Published public var launchAtLogin: Bool = false
     @Published public var isRinging: Bool = false
+    @Published public var activeCall: CallStatePayload?
+    @Published public var recentSms: [SmsReceivedPayload] = []
     @Published public var screenShareRole: ScreenShareRole = .idle
     @Published public var screenShareStatus: String = "Idle"
     @Published public var remoteVideoTrack: RTCVideoTrack?
@@ -122,6 +124,16 @@ public final class AppViewModel: ObservableObject {
                 guard let self else { return }
                 self.sendRemoteCommand(RemoteControlEvent(kind: "nav", key: "notifications"))
                 self.requestAndroidScreenShare()
+            }
+        }
+        notifications.onCallActionRequested = { [weak self] action in
+            Task { @MainActor [weak self] in
+                self?.sendCallAction(action)
+            }
+        }
+        notifications.onSmsReplyRequested = { [weak self] sender, body in
+            Task { @MainActor [weak self] in
+                self?.sendSms(to: sender, body: body)
             }
         }
         notifications.requestAuthorizationIfPossible()
@@ -243,6 +255,35 @@ public final class AppViewModel: ObservableObject {
         Task {
             await engine.sendPing(message: "Ping from \(deviceName)")
             lastFeedback = "Ping sent."
+        }
+    }
+
+    public func sendCallAction(_ action: String, number: String? = nil) {
+        if action == "reject" || action == "hangup" {
+            activeCall = nil
+            notifications.clearIncomingCallNotification()
+        } else if action == "answer" {
+            notifications.clearIncomingCallNotification()
+        }
+        Task {
+            await engine.sendCallAction(action, number: number)
+            switch action {
+            case "dial": lastFeedback = "Calling \(number ?? "") on Android..."
+            case "answer": lastFeedback = "Answering call on Android..."
+            case "reject": lastFeedback = "Declined call."
+            case "hangup": lastFeedback = "Ended call."
+            default: break
+            }
+        }
+    }
+
+    public func sendSms(to: String, body: String) {
+        let trimmedTo = to.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTo.isEmpty, !trimmedBody.isEmpty else { return }
+        lastFeedback = "Sending SMS to \(trimmedTo)..."
+        Task {
+            await engine.sendSms(to: trimmedTo, body: trimmedBody)
         }
     }
 
@@ -877,6 +918,38 @@ public final class AppViewModel: ObservableObject {
             let body = payload.body.isEmpty ? payload.title : payload.body
             let iconData = payload.appIconBase64.flatMap { Data(base64Encoded: $0) }
             notifications.notifyMirrored(title: title, body: body, appName: payload.appName, iconPngData: iconData)
+        case .callStateReceived(_, let payload):
+            if payload.state == "idle" {
+                activeCall = nil
+                notifications.clearIncomingCallNotification()
+                lastFeedback = "Call ended."
+            } else {
+                activeCall = payload
+                if payload.state == "ringing" {
+                    let caller = payload.contactName ?? ""
+                    notifications.showIncomingCallNotification(caller: caller, number: payload.number)
+                    lastFeedback = "Incoming call: \(caller.isEmpty ? (payload.number.isEmpty ? "Unknown" : payload.number) : caller)"
+                } else {
+                    notifications.clearIncomingCallNotification()
+                    lastFeedback = "On call: \(payload.contactName ?? payload.number)"
+                }
+            }
+        case .callActionReceived:
+            break
+        case .smsReceived(_, let payload):
+            recentSms.insert(payload, at: 0)
+            if recentSms.count > 30 { recentSms = Array(recentSms.prefix(30)) }
+            notifications.showSmsNotification(
+                id: payload.id,
+                sender: payload.sender,
+                contactName: payload.contactName,
+                body: payload.body
+            )
+            lastFeedback = "SMS from \(payload.contactName ?? payload.sender)"
+        case .smsSendRequested:
+            break
+        case .smsSendResultReceived(_, let payload):
+            lastFeedback = payload.success ? "SMS sent!" : "SMS failed: \(payload.error ?? "Unknown error")"
         case .fileListRequested(_, let payload):
             let isExplicitPermissionRequest = payload.path.hasPrefix("__REQUEST_PERM__:")
             let actualPath = isExplicitPermissionRequest

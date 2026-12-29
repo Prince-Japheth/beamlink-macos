@@ -5,6 +5,9 @@ import SwiftUI
 private final class FloatingGlassPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
+    }
 }
 
 /// Manages the menu bar status item, borderless transparent Liquid Glass panel,
@@ -245,8 +248,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         var topY: CGFloat
         if anchorToStatusButton, let btnRect = buttonScreenRect {
             originX = btnRect.midX - targetSize.width / 2
-            // Hug directly under the menu bar, compensating for the transparent card shadow buffer.
-            topY = visibleFrame.maxY + 26
+            topY = min(btnRect.minY, visibleFrame.maxY)
         } else {
             originX = panel.frame.origin.x
             topY = panel.frame.maxY

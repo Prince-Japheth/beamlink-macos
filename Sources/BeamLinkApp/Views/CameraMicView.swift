@@ -322,6 +322,84 @@ private struct CameraMicTourSheet: View {
     }
 }
 
+/// Floating helper window shown when the phone mic starts streaming,
+/// guiding the user to switch macOS Input to "BeamLink Phone Mic".
+public struct PhoneMicGuideWindowView: View {
+    @ObservedObject var viewModel: AppViewModel
+    let onClose: () -> Void
+    @AppStorage("beamlink.hidePhoneMicSetupGuide") private var hideGuide: Bool = false
+    private let pollTimer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
+
+    public init(viewModel: AppViewModel, onClose: @escaping () -> Void) {
+        self.viewModel = viewModel
+        self.onClose = onClose
+    }
+
+    public var body: some View {
+        let isActive = viewModel.isPhoneMicDefaultInput
+        VStack(spacing: 14) {
+            HStack(spacing: 12) {
+                Image(systemName: isActive ? "checkmark.circle.fill" : "mic.fill")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(isActive ? Color.green : Color.accentColor)
+                    .frame(width: 44, height: 44)
+                    .background((isActive ? Color.green : Color.accentColor).opacity(0.14))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(isActive ? "Phone Mic Is Active" : "Use Phone Mic in Mac Apps")
+                        .font(.headline)
+                    Text(isActive ? "Messages, Zoom & Meet are now using your phone." : "Your phone mic is streaming to this Mac.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+
+            if isActive {
+                Text("“BeamLink Phone Mic” is selected as your Mac's default input device. Record your voice message in iMessage as usual.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text("Open Sound Settings and choose **BeamLink Phone Mic** under **Input** so Messages (iMessage), Voice Memos, Zoom, Meet, and Discord use your phone's mic.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            Button {
+                viewModel.openSoundInputSettings()
+            } label: {
+                Text("Open Sound Settings")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+
+            HStack {
+                Toggle("Don't show again", isOn: $hideGuide)
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button(isActive ? "Done" : "Got It") {
+                    onClose()
+                }
+                .controlSize(.small)
+            }
+        }
+        .padding(18)
+        .frame(width: 370)
+        .onAppear {
+            viewModel.refreshVirtualMicStatus()
+        }
+        .onReceive(pollTimer) { _ in
+            viewModel.refreshVirtualMicStatus()
+        }
+    }
+}
+
 /// Clean, chrome-free floating window displaying only the phone camera feed
 /// for OBS Window Capture or picture-in-picture monitoring.
 public struct CameraPopoutWindowView: View {

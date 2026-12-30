@@ -212,8 +212,10 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
   </array>
   <key>NSScreenCaptureUsageDescription</key>
   <string>BeamLink uses Screen Recording to share your Mac screen and system audio with your paired Android device.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>BeamLink uses your Mac camera when you stream it to your paired Android device.</string>
   <key>NSMicrophoneUsageDescription</key>
-  <string>BeamLink may access audio devices while streaming screen share audio.</string>
+  <string>BeamLink may access audio devices while streaming screen share audio or your microphone.</string>
   <key>NSServices</key>
   <array>
     <dict>

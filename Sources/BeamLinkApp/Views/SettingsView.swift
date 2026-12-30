@@ -35,6 +35,14 @@ public struct SettingsWindowView: View {
                     }
                 }
 
+            ClipboardTabView(viewModel: viewModel)
+                .tabItem {
+                    HStack(spacing: 4) {
+                        IconsaxIcon("clipboard-text", size: 14)
+                        Text("Clipboard")
+                    }
+                }
+
             CallsSmsView(viewModel: viewModel)
                 .tabItem {
                     HStack(spacing: 4) {

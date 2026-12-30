@@ -21,6 +21,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
 
     private var settingsWindow: NSWindow?
     private var screenShareWindow: NSWindow?
+    private var cameraPopoutWindow: NSWindow?
     private var aboutWindow: NSWindow?
     private var embeddedClipStatusController: EmbeddedClipStatusController?
     private var cancellables = Set<AnyCancellable>()
@@ -103,6 +104,15 @@ final class StatusBarController: NSObject, NSWindowDelegate {
                 guard let self, shouldOpen else { return }
                 self.viewModel.shouldOpenScreenShareWindow = false
                 self.openScreenShare()
+            }
+            .store(in: &cancellables)
+
+        viewModel.$shouldOpenCameraPopout
+            .receive(on: RunLoop.main)
+            .sink { [weak self] shouldOpen in
+                guard let self, shouldOpen else { return }
+                self.viewModel.shouldOpenCameraPopout = false
+                self.openCameraPopout()
             }
             .store(in: &cancellables)
     }
@@ -232,12 +242,36 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         }
     }
 
+    func openCameraPopout() {
+        if cameraPopoutWindow == nil {
+            let hosting = NSHostingController(
+                rootView: CameraPopoutWindowView(viewModel: viewModel)
+                    .frame(minWidth: 320, minHeight: 180)
+            )
+            let window = NSWindow(contentViewController: hosting)
+            window.title = "BeamLink Phone Camera"
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            window.setContentSize(NSSize(width: 640, height: 360))
+            window.contentMinSize = NSSize(width: 320, height: 180)
+            window.backgroundColor = .black
+            window.level = .floating
+            window.isReleasedWhenClosed = false
+            window.center()
+            window.delegate = self
+            cameraPopoutWindow = window
+        }
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        cameraPopoutWindow?.makeKeyAndOrderFront(nil)
+    }
+
     func windowWillClose(_ notification: Notification) {
         guard let win = notification.object as? NSWindow else { return }
-        if win === screenShareWindow || win === settingsWindow || win === aboutWindow {
+        if win === screenShareWindow || win === settingsWindow || win === aboutWindow || win === cameraPopoutWindow {
             let anyVisible = (screenShareWindow?.isVisible == true && win !== screenShareWindow)
                 || (settingsWindow?.isVisible == true && win !== settingsWindow)
                 || (aboutWindow?.isVisible == true && win !== aboutWindow)
+                || (cameraPopoutWindow?.isVisible == true && win !== cameraPopoutWindow)
             if !anyVisible {
                 NSApp.setActivationPolicy(.accessory)
             }

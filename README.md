@@ -102,7 +102,7 @@ open /Applications/BeamLink.app
   - Click **Request Android Screen** to view and control your Android phone in a phone-proportioned window with Back/Home/Recents, trackpad scroll, and Mute/Stop controls.
   - For restrictive NATs/cellular networks where direct P2P cannot connect, configure an optional **TURN server** under **Settings**.
 - **Camera & Mic (First-Time Tour Built In):**
-  - Open **Camera & Mic** from BeamLink to see the 3-step quick tour (replay anytime with **Guide**).
+  - Open **BeamLink › Pairing & Settings › Camera & Mic** to see the 3-step quick tour (replay anytime with **Guide**).
   - **Phone Mic → Mac:** Click **Enable Mac Virtual Mic** and enter your Mac password once to install **`BeamLink Phone Mic`** into `/Library/Audio/Plug-Ins/HAL/`. Select it as your microphone in Zoom, Google Meet, FaceTime, Discord, or System Settings › Sound.
   - **Phone Camera → Mac:** Click **Copy OBS URL**, add a **Browser Source** in OBS pointing to `http://127.0.0.1:47470/`, and click **Start Virtual Camera** — or click **Pop-Out Clean Window** for a borderless feed. *(macOS 14.1+ removed legacy DAL webcam plugins; system-wide virtual cameras require either OBS Virtual Camera or a paid Apple Developer-signed `CMIOExtension`.)*
   - **Mac → Phone:** Choose **Camera + Mic**, **Camera Only**, or **Mic Only** to stream live to your paired Android device.

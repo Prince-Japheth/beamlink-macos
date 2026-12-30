@@ -41,6 +41,7 @@ let package = Package(
                 "BeamRealtime",
                 "BeamPlatform",
                 .product(name: "BeamClipCore", package: "beamclip"),
+                .product(name: "BeamClipUI", package: "beamclip"),
                 .product(name: "WebRTC", package: "WebRTC")
             ],
             path: "Sources/BeamLinkApp"

@@ -30,6 +30,11 @@ public final class AppViewModel: ObservableObject {
     @Published public var remoteVideoTrack: RTCVideoTrack?
     @Published public var isRemoteAudioMuted: Bool = false
     @Published public var shouldOpenScreenShareWindow: Bool = false
+    @Published public var cameraMicRole: CameraMicRole = .idle
+    @Published public var cameraMicStatus: String = "Idle"
+    @Published public var remoteCameraTrack: RTCVideoTrack?
+    @Published public var isCameraMicMuted: Bool = false
+    private let cameraMic = CameraMicWebRTCManager()
     @Published public var lastFeedback: String?
     @Published public var remoteFilePath: String = ""
     @Published public var remoteFileEntries: [RemoteFileEntry] = []
@@ -775,6 +780,66 @@ public final class AppViewModel: ObservableObject {
                 self?.lastFeedback = reason ?? "Screen share stopped."
             }
         }
+        cameraMic.onOfferCreated = { [weak self] offer in
+            Task { await self?.engine.sendMediaOffer(offer) }
+        }
+        cameraMic.onAnswerCreated = { [weak self] answer in
+            Task { await self?.engine.sendMediaAnswer(answer) }
+        }
+        cameraMic.onIceCandidate = { [weak self] ice in
+            Task { await self?.engine.sendMediaIce(ice) }
+        }
+        cameraMic.onRemoteVideoTrack = { [weak self] track in
+            let box = UncheckedTrackBox(track: track)
+            Task { @MainActor [weak self] in
+                self?.remoteCameraTrack = box.track
+            }
+        }
+        cameraMic.onStateChanged = { [weak self] role, status in
+            Task { @MainActor [weak self] in
+                self?.cameraMicRole = role
+                self?.cameraMicStatus = status
+            }
+        }
+        cameraMic.onSessionStopped = { [weak self] reason in
+            Task { @MainActor [weak self] in
+                self?.cameraMicRole = .idle
+                self?.remoteCameraTrack = nil
+                self?.isCameraMicMuted = false
+                self?.cameraMicStatus = reason ?? "Idle"
+                self?.lastFeedback = reason ?? "Camera/Mic stopped."
+            }
+        }
+    }
+
+    public func requestPhoneCameraMic(mode: String = "both", facing: String = "back") {
+        cameraMicStatus = "Requesting phone \(mode)..."
+        Task {
+            await engine.sendMediaStreamRequest(mode: mode, facing: facing)
+        }
+    }
+
+    public func startMacCameraMic(mode: String = "both") {
+        Task {
+            await cameraMic.startStreaming(mode: mode, iceConfig: currentIceConfig())
+        }
+    }
+
+    public func toggleCameraMicMute() {
+        cameraMic.toggleMute()
+        isCameraMicMuted = cameraMic.isMuted
+    }
+
+    public func stopCameraMic() {
+        Task {
+            if let stopPayload = await cameraMic.stop() {
+                await engine.sendMediaStreamStop(stopPayload)
+            }
+            cameraMicRole = .idle
+            remoteCameraTrack = nil
+            isCameraMicMuted = false
+            cameraMicStatus = "Idle"
+        }
     }
 
     public func startScreenShare(withAudio: Bool = true) {
@@ -956,6 +1021,22 @@ public final class AppViewModel: ObservableObject {
             break
         case .smsSendResultReceived(_, let payload):
             lastFeedback = payload.success ? "SMS sent!" : "SMS failed: \(payload.error ?? "Unknown error")"
+        case .mediaStreamRequested(_, let payload):
+            Task {
+                await cameraMic.startStreaming(mode: payload.mode, iceConfig: currentIceConfig())
+            }
+        case .mediaStreamStopped(_, let payload):
+            Task {
+                await cameraMic.handleRemoteStop(payload)
+            }
+        case .mediaOfferReceived(_, let payload):
+            Task {
+                await cameraMic.handleRemoteOffer(payload, iceConfig: currentIceConfig())
+            }
+        case .mediaAnswerReceived(_, let payload):
+            cameraMic.handleRemoteAnswer(payload)
+        case .mediaIceReceived(_, let payload):
+            cameraMic.handleRemoteIce(payload)
         case .fileListRequested(_, let payload):
             let isExplicitPermissionRequest = payload.path.hasPrefix("__REQUEST_PERM__:")
             let actualPath = isExplicitPermissionRequest

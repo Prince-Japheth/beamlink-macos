@@ -45,6 +45,8 @@ public final class ClipboardMonitor {
     private let guardState: ClipboardSyncGuard
     private var timer: Timer?
     private var lastChangeCount: Int
+    private var pendingEmptyChangeCount: Int?
+    private var pendingEmptyRetries = 0
     private var preferencesProvider: () -> SyncPreferences
     private var onCapture: (ClipboardSnapshot) -> Void
 
@@ -135,7 +137,20 @@ public final class ClipboardMonitor {
     private func poll() {
         let current = pasteboard.changeCount
         guard current != lastChangeCount else { return }
+        if (pasteboard.types ?? []).isEmpty {
+            if pendingEmptyChangeCount != current {
+                pendingEmptyChangeCount = current
+                pendingEmptyRetries = 1
+                return
+            }
+            if pendingEmptyRetries < 35 {
+                pendingEmptyRetries += 1
+                return
+            }
+        }
         lastChangeCount = current
+        pendingEmptyChangeCount = nil
+        pendingEmptyRetries = 0
 
         let prefs = preferencesProvider()
         guard prefs.autoSyncEnabled else { return }

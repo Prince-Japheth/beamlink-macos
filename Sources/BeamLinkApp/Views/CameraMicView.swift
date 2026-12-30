@@ -114,11 +114,45 @@ public struct CameraMicView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button("Remove") {
-                                viewModel.uninstallVirtualMicDriver()
+                            if viewModel.isInstallingVirtualMic {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Button("Remove") {
+                                    viewModel.uninstallVirtualMicDriver()
+                                }
+                                .controlSize(.small)
                             }
+                        }
+                    } else if viewModel.isInstallingVirtualMic {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                                .controlSize(.small)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Installing “BeamLink Phone Mic”…")
+                                    .font(.subheadline.weight(.medium))
+                                Text(viewModel.virtualMicInstallMessage ?? "Reloading macOS audio…")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    } else if viewModel.isVirtualMicFilePresent {
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Driver copied — waiting for macOS audio")
+                                    .font(.subheadline.weight(.medium))
+                                Text("Click Finish Setup to reload macOS audio and register “BeamLink Phone Mic”.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Finish Setup") {
+                                viewModel.installVirtualMicDriver()
+                            }
+                            .buttonStyle(.borderedProminent)
                             .controlSize(.small)
-                            .disabled(viewModel.isInstallingVirtualMic)
                         }
                     } else {
                         HStack(spacing: 8) {
@@ -130,13 +164,22 @@ public struct CameraMicView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button(viewModel.isInstallingVirtualMic ? "Installing…" : "Enable Mac Virtual Mic") {
+                            Button("Enable Mac Virtual Mic") {
                                 viewModel.installVirtualMicDriver()
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
-                            .disabled(viewModel.isInstallingVirtualMic)
                         }
+                    }
+
+                    if !viewModel.isInstallingVirtualMic, let msg = viewModel.virtualMicInstallMessage, !msg.isEmpty {
+                        Label {
+                            Text(msg)
+                                .font(.caption)
+                        } icon: {
+                            Image(systemName: viewModel.virtualMicInstallIsError ? "xmark.circle.fill" : "info.circle.fill")
+                        }
+                        .foregroundStyle(viewModel.virtualMicInstallIsError ? .red : .secondary)
                     }
 
                     Toggle("Monitor phone mic on Mac speakers", isOn: $viewModel.monitorPhoneMicOnSpeakers)
@@ -194,7 +237,7 @@ private struct CameraMicTourSheet: View {
         (
             "mic.fill",
             "Phone Mic as a Real Mac Mic",
-            "Click “Enable Mac Virtual Mic” and enter your Mac password once. BeamLink installs a universal CoreAudio driver so “BeamLink Phone Mic” shows up in Zoom, Google Meet, FaceTime, and Discord."
+            "In BeamLink › Pairing & Settings › Camera & Mic, click “Enable Mac Virtual Mic” and enter your Mac password once. BeamLink installs a universal CoreAudio driver so “BeamLink Phone Mic” shows up in Zoom, Google Meet, FaceTime, and Discord."
         ),
         (
             "video.fill",

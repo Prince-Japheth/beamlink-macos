@@ -101,6 +101,7 @@ open /Applications/BeamLink.app
   - Click **Share Mac Screen** to stream your Mac display + system audio to Android (landscape viewer with touch, drag, right-click, and keyboard controls).
   - Click **Request Android Screen** to view and control your Android phone in a phone-proportioned window with Back/Home/Recents, trackpad scroll, and Mute/Stop controls.
   - For restrictive NATs/cellular networks where direct P2P cannot connect, configure an optional **TURN server** under **Settings**.
+  - **OS Limitations:** Screen share pauses when either device sleeps or locks, remote control is blocked on lock screens, macOS suspends capture with the lid closed unless an external/virtual display is active, Android blanks `FLAG_SECURE` (banking/DRM/password) apps, and Android 14+ requires tapping **Start now** for each share.
 - **Camera & Mic (First-Time Tour Built In):**
   - Open **BeamLink › Pairing & Settings › Camera & Mic** to see the 3-step quick tour (replay anytime with **Guide**).
   - **Phone Mic → Mac:** Click **Enable Mac Virtual Mic** and enter your Mac password once to install **`BeamLink Phone Mic`** into `/Library/Audio/Plug-Ins/HAL/`. Select it as your microphone in Zoom, Google Meet, FaceTime, Discord, or System Settings › Sound.

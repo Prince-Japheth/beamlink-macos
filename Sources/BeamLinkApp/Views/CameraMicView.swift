@@ -6,6 +6,8 @@ import SwiftUI
 public struct CameraMicView: View {
     @ObservedObject var viewModel: AppViewModel
     @State private var phoneFacing: String = "back"
+    @AppStorage("beamlink.cameraMicTourSeen") private var hasSeenTour: Bool = false
+    @State private var showTour: Bool = false
 
     public init(viewModel: AppViewModel) {
         self.viewModel = viewModel
@@ -22,6 +24,10 @@ public struct CameraMicView: View {
                     .font(.subheadline.weight(.medium))
                     .lineLimit(1)
                 Spacer()
+                Button("Guide") {
+                    showTour = true
+                }
+                .controlSize(.small)
                 if viewModel.remoteCameraTrack != nil {
                     Button("Pop Out") {
                         viewModel.shouldOpenCameraPopout = true
@@ -167,7 +173,100 @@ public struct CameraMicView: View {
         }
         .onAppear {
             viewModel.refreshVirtualMicStatus()
+            if !hasSeenTour {
+                showTour = true
+            }
         }
+        .sheet(isPresented: $showTour) {
+            CameraMicTourSheet {
+                hasSeenTour = true
+                showTour = false
+            }
+        }
+    }
+}
+
+private struct CameraMicTourSheet: View {
+    let onDone: () -> Void
+    @State private var step: Int = 0
+
+    private let steps: [(icon: String, title: String, body: String)] = [
+        (
+            "mic.fill",
+            "Phone Mic as a Real Mac Mic",
+            "Click “Enable Mac Virtual Mic” and enter your Mac password once. BeamLink installs a universal CoreAudio driver so “BeamLink Phone Mic” shows up in Zoom, Google Meet, FaceTime, and Discord."
+        ),
+        (
+            "video.fill",
+            "Phone Camera as a Mac Webcam",
+            "Click “Copy OBS URL”, add a Browser Source in OBS Studio (http://127.0.0.1:47470/), then press Start Virtual Camera. Prefer no OBS? Use “Pop-Out Clean Window” for a borderless live feed."
+        ),
+        (
+            "arrow.left.arrow.right",
+            "Cam + Mic, Camera, or Mic Only",
+            "Stream in either direction with independent modes. On Android, non-root limits block replacing the system camera inside WhatsApp or Meet, so BeamLink adds “BeamLink Mac Camera” to Android's camera picker."
+        )
+    ]
+
+    var body: some View {
+        let current = steps[step]
+        VStack(spacing: 16) {
+            HStack {
+                Text("Camera & Mic Tour")
+                    .font(.headline)
+                Spacer()
+                Text("\(step + 1) of \(steps.count)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(spacing: 10) {
+                Image(systemName: current.icon)
+                    .font(.system(size: 32, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 60, height: 60)
+                    .background(Color.accentColor.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                Text(current.title)
+                    .font(.title3.weight(.semibold))
+                    .multilineTextAlignment(.center)
+
+                Text(current.body)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+
+            HStack(spacing: 6) {
+                ForEach(0..<steps.count, id: \.self) { idx in
+                    Circle()
+                        .fill(idx == step ? Color.accentColor : Color.secondary.opacity(0.3))
+                        .frame(width: 7, height: 7)
+                }
+            }
+
+            HStack {
+                if step > 0 {
+                    Button("Back") { step -= 1 }
+                } else {
+                    Button("Skip") { onDone() }
+                }
+                Spacer()
+                if step < steps.count - 1 {
+                    Button("Next") { step += 1 }
+                        .buttonStyle(.borderedProminent)
+                } else {
+                    Button("Get Started") { onDone() }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+        }
+        .padding(20)
+        .frame(width: 390)
     }
 }
 

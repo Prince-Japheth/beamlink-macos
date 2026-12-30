@@ -56,6 +56,7 @@ public final class AppViewModel: ObservableObject {
     @Published public var isLoadingRemoteFiles: Bool = false
 
     public var onOpenPanelRequested: (() -> Void)?
+    public var onShowPermissionGuide: ((PermissionGuideKind) -> Void)?
     public let voiceTalk = VoiceTalkManager()
     @Published public var isVoiceRecording: Bool = false
     @Published public var isVoicePlaying: Bool = false
@@ -679,6 +680,13 @@ public final class AppViewModel: ObservableObject {
     public func openFilesPrivacySettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") {
             NSWorkspace.shared.open(url)
+            showPermissionGuide(.filesAndFolders)
+        }
+    }
+
+    private func showPermissionGuide(_ kind: PermissionGuideKind) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            self?.onShowPermissionGuide?(kind)
         }
     }
 
@@ -944,6 +952,7 @@ public final class AppViewModel: ObservableObject {
             _ = CGRequestScreenCaptureAccess()
             if let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
                 NSWorkspace.shared.open(settingsURL)
+                showPermissionGuide(.screenRecording)
             }
             notifications.notify(
                 title: "Screen Recording Needed",
@@ -963,6 +972,7 @@ public final class AppViewModel: ObservableObject {
             _ = MacInputInjector.ensureAccessibilityPermission(prompt: true)
             if let axURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
                 NSWorkspace.shared.open(axURL)
+                showPermissionGuide(.accessibility)
             }
             notifications.notify(
                 title: "Accessibility Needed for Remote Control",

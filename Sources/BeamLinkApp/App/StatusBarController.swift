@@ -22,6 +22,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     private var settingsWindow: NSWindow?
     private var screenShareWindow: NSWindow?
     private var aboutWindow: NSWindow?
+    private var embeddedClipStatusController: EmbeddedClipStatusController?
     private var cancellables = Set<AnyCancellable>()
     private var globalMouseMonitor: Any?
     private var localKeyMonitor: Any?
@@ -44,6 +45,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         configurePanel()
         configureStatusItem()
         bindViewModel()
+        embeddedClipStatusController = EmbeddedClipStatusController(viewModel: viewModel)
     }
 
     private func configurePanel() {

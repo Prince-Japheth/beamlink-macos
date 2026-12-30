@@ -815,6 +815,9 @@ public final class AppViewModel: ObservableObject {
             let box = UncheckedTrackBox(track: track)
             Task { @MainActor [weak self] in
                 self?.remoteCameraTrack = box.track
+                if box.track != nil {
+                    self?.shouldOpenCameraPopout = true
+                }
             }
         }
         cameraMic.onStateChanged = { [weak self] role, status in
@@ -1133,8 +1136,12 @@ public final class AppViewModel: ObservableObject {
             }
         case .mediaOfferReceived(_, let payload):
             let includesMic = (payload.mode == "mic" || payload.mode == "both")
+            let includesVideo = payload.hasVideo
             Task {
                 await cameraMic.handleRemoteOffer(payload, iceConfig: currentIceConfig())
+                if includesVideo {
+                    shouldOpenCameraPopout = true
+                }
                 if includesMic {
                     refreshVirtualMicStatus()
                     let hideGuide = UserDefaults.standard.bool(forKey: "beamlink.hidePhoneMicSetupGuide")

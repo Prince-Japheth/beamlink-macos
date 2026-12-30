@@ -178,7 +178,6 @@ final class EmbeddedClipStatusController: NSObject, NSWindowDelegate {
     private func openPanel() {
         guard let panel, let store else { return }
         openToken = UUID()
-        store.reloadFromDisk()
         store.showPreviewPane = store.settings.openPreviewAutomatically
         rebuildRootView()
         positionPanel(anchorToStatusButton: true)

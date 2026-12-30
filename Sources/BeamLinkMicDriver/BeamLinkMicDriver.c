@@ -11,11 +11,16 @@
 #include <string.h>
 
 enum {
-    kObjectID_PlugIn        = kAudioObjectPlugInObject, // 1
-    kObjectID_Device        = 2,
-    kObjectID_Stream_Input  = 3,
-    kObjectID_Stream_Output = 4
+    kObjectID_PlugIn              = kAudioObjectPlugInObject, // 1
+    kObjectID_Device              = 2,
+    kObjectID_Stream_Input        = 3,
+    kObjectID_Stream_Output       = 4,
+    kObjectID_Volume_Input_Master = 5,
+    kObjectID_Mute_Input_Master   = 6
 };
+
+#define kMinVolumeDB -60.0f
+#define kMaxVolumeDB   0.0f
 
 #define kSampleRate          48000.0
 #define kNumChannels         1
@@ -39,7 +44,21 @@ static _Atomic uint64_t gWriteIdx = 0;
 static _Atomic uint64_t gReadIdx = 0;
 static _Atomic uint32_t gIOClientCount = 0;
 static _Atomic uint64_t gAnchorHostTime = 0;
+static _Atomic float gInputVolumeScalar = 1.0f;
+static _Atomic uint32_t gInputMute = 0;
 static double gHostTicksPerFrame = 0.0;
+
+static float scalar_to_db(float scalar) {
+    if (scalar <= 0.0f) return kMinVolumeDB;
+    if (scalar >= 1.0f) return kMaxVolumeDB;
+    return kMinVolumeDB + scalar * (kMaxVolumeDB - kMinVolumeDB);
+}
+
+static float db_to_scalar(float db) {
+    if (db <= kMinVolumeDB) return 0.0f;
+    if (db >= kMaxVolumeDB) return 1.0f;
+    return (db - kMinVolumeDB) / (kMaxVolumeDB - kMinVolumeDB);
+}
 
 // MARK: - Helper
 
@@ -239,6 +258,40 @@ static Boolean stream_has_property(const AudioObjectPropertyAddress* addr) {
     }
 }
 
+static Boolean volume_control_has_property(const AudioObjectPropertyAddress* addr) {
+    switch (addr->mSelector) {
+        case kAudioObjectPropertyBaseClass:
+        case kAudioObjectPropertyClass:
+        case kAudioObjectPropertyOwner:
+        case kAudioObjectPropertyOwnedObjects:
+        case kAudioControlPropertyScope:
+        case kAudioControlPropertyElement:
+        case kAudioLevelControlPropertyScalarValue:
+        case kAudioLevelControlPropertyDecibelValue:
+        case kAudioLevelControlPropertyDecibelRange:
+        case kAudioLevelControlPropertyConvertScalarToDecibels:
+        case kAudioLevelControlPropertyConvertDecibelsToScalar:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static Boolean mute_control_has_property(const AudioObjectPropertyAddress* addr) {
+    switch (addr->mSelector) {
+        case kAudioObjectPropertyBaseClass:
+        case kAudioObjectPropertyClass:
+        case kAudioObjectPropertyOwner:
+        case kAudioObjectPropertyOwnedObjects:
+        case kAudioControlPropertyScope:
+        case kAudioControlPropertyElement:
+        case kAudioBooleanControlPropertyValue:
+            return true;
+        default:
+            return false;
+    }
+}
+
 static Boolean BeamLinkMic_HasProperty(
     AudioServerPlugInDriverRef inDriver,
     AudioObjectID inObjectID,
@@ -252,6 +305,8 @@ static Boolean BeamLinkMic_HasProperty(
         case kObjectID_Device: return device_has_property(inAddress);
         case kObjectID_Stream_Input:
         case kObjectID_Stream_Output: return stream_has_property(inAddress);
+        case kObjectID_Volume_Input_Master: return volume_control_has_property(inAddress);
+        case kObjectID_Mute_Input_Master: return mute_control_has_property(inAddress);
         default: return false;
     }
 }
@@ -263,9 +318,19 @@ static OSStatus BeamLinkMic_IsPropertySettable(
     const AudioObjectPropertyAddress* inAddress,
     Boolean* outIsSettable
 ) {
-    (void)inDriver; (void)inObjectID; (void)inClientProcessID; (void)inAddress;
-    if (!outIsSettable) return kAudioHardwareIllegalOperationError;
+    (void)inDriver; (void)inClientProcessID;
+    if (!inAddress || !outIsSettable) return kAudioHardwareIllegalOperationError;
     *outIsSettable = false;
+    if (inObjectID == kObjectID_Volume_Input_Master) {
+        if (inAddress->mSelector == kAudioLevelControlPropertyScalarValue ||
+            inAddress->mSelector == kAudioLevelControlPropertyDecibelValue) {
+            *outIsSettable = true;
+        }
+    } else if (inObjectID == kObjectID_Mute_Input_Master) {
+        if (inAddress->mSelector == kAudioBooleanControlPropertyValue) {
+            *outIsSettable = true;
+        }
+    }
     return kAudioHardwareNoError;
 }
 
@@ -329,7 +394,13 @@ static OSStatus BeamLinkMic_GetPropertyDataSize(
                     *outDataSize = sizeof(AudioObjectID);
                     return kAudioHardwareNoError;
                 case kAudioObjectPropertyOwnedObjects:
-                    *outDataSize = 2 * sizeof(AudioObjectID);
+                    if (is_input_scope(inAddress->mScope)) {
+                        *outDataSize = 3 * sizeof(AudioObjectID); // input stream + volume + mute
+                    } else if (is_output_scope(inAddress->mScope)) {
+                        *outDataSize = sizeof(AudioObjectID); // output stream
+                    } else {
+                        *outDataSize = 4 * sizeof(AudioObjectID); // both streams + volume + mute
+                    }
                     return kAudioHardwareNoError;
                 case kAudioDevicePropertyStreams:
                     if (is_input_scope(inAddress->mScope) || is_output_scope(inAddress->mScope)) {
@@ -339,7 +410,11 @@ static OSStatus BeamLinkMic_GetPropertyDataSize(
                     }
                     return kAudioHardwareNoError;
                 case kAudioObjectPropertyControlList:
-                    *outDataSize = 0;
+                    if (is_output_scope(inAddress->mScope)) {
+                        *outDataSize = 0;
+                    } else {
+                        *outDataSize = 2 * sizeof(AudioObjectID);
+                    }
                     return kAudioHardwareNoError;
                 case kAudioDevicePropertyNominalSampleRate:
                     *outDataSize = sizeof(Float64);
@@ -374,6 +449,48 @@ static OSStatus BeamLinkMic_GetPropertyDataSize(
                 case kAudioStreamPropertyAvailableVirtualFormats:
                 case kAudioStreamPropertyAvailablePhysicalFormats:
                     *outDataSize = sizeof(AudioStreamRangedDescription);
+                    return kAudioHardwareNoError;
+                default:
+                    return kAudioHardwareUnknownPropertyError;
+            }
+
+        case kObjectID_Volume_Input_Master:
+            switch (inAddress->mSelector) {
+                case kAudioObjectPropertyBaseClass:
+                case kAudioObjectPropertyClass:
+                case kAudioObjectPropertyOwner:
+                case kAudioControlPropertyScope:
+                case kAudioControlPropertyElement:
+                    *outDataSize = sizeof(UInt32);
+                    return kAudioHardwareNoError;
+                case kAudioObjectPropertyOwnedObjects:
+                    *outDataSize = 0;
+                    return kAudioHardwareNoError;
+                case kAudioLevelControlPropertyScalarValue:
+                case kAudioLevelControlPropertyDecibelValue:
+                case kAudioLevelControlPropertyConvertScalarToDecibels:
+                case kAudioLevelControlPropertyConvertDecibelsToScalar:
+                    *outDataSize = sizeof(Float32);
+                    return kAudioHardwareNoError;
+                case kAudioLevelControlPropertyDecibelRange:
+                    *outDataSize = sizeof(AudioValueRange);
+                    return kAudioHardwareNoError;
+                default:
+                    return kAudioHardwareUnknownPropertyError;
+            }
+
+        case kObjectID_Mute_Input_Master:
+            switch (inAddress->mSelector) {
+                case kAudioObjectPropertyBaseClass:
+                case kAudioObjectPropertyClass:
+                case kAudioObjectPropertyOwner:
+                case kAudioControlPropertyScope:
+                case kAudioControlPropertyElement:
+                case kAudioBooleanControlPropertyValue:
+                    *outDataSize = sizeof(UInt32);
+                    return kAudioHardwareNoError;
+                case kAudioObjectPropertyOwnedObjects:
+                    *outDataSize = 0;
                     return kAudioHardwareNoError;
                 default:
                     return kAudioHardwareUnknownPropertyError;
@@ -532,10 +649,24 @@ static OSStatus BeamLinkMic_GetPropertyData(
                     *outDataSize = sizeof(UInt32);
                     return kAudioHardwareNoError;
                 case kAudioObjectPropertyOwnedObjects:
-                    if (inDataSize < 2 * sizeof(AudioObjectID)) return kAudioHardwareBadPropertySizeError;
-                    ((AudioObjectID*)outData)[0] = kObjectID_Stream_Input;
-                    ((AudioObjectID*)outData)[1] = kObjectID_Stream_Output;
-                    *outDataSize = 2 * sizeof(AudioObjectID);
+                    if (is_input_scope(inAddress->mScope)) {
+                        if (inDataSize < 3 * sizeof(AudioObjectID)) return kAudioHardwareBadPropertySizeError;
+                        ((AudioObjectID*)outData)[0] = kObjectID_Stream_Input;
+                        ((AudioObjectID*)outData)[1] = kObjectID_Volume_Input_Master;
+                        ((AudioObjectID*)outData)[2] = kObjectID_Mute_Input_Master;
+                        *outDataSize = 3 * sizeof(AudioObjectID);
+                    } else if (is_output_scope(inAddress->mScope)) {
+                        if (inDataSize < sizeof(AudioObjectID)) return kAudioHardwareBadPropertySizeError;
+                        *(AudioObjectID*)outData = kObjectID_Stream_Output;
+                        *outDataSize = sizeof(AudioObjectID);
+                    } else {
+                        if (inDataSize < 4 * sizeof(AudioObjectID)) return kAudioHardwareBadPropertySizeError;
+                        ((AudioObjectID*)outData)[0] = kObjectID_Stream_Input;
+                        ((AudioObjectID*)outData)[1] = kObjectID_Stream_Output;
+                        ((AudioObjectID*)outData)[2] = kObjectID_Volume_Input_Master;
+                        ((AudioObjectID*)outData)[3] = kObjectID_Mute_Input_Master;
+                        *outDataSize = 4 * sizeof(AudioObjectID);
+                    }
                     return kAudioHardwareNoError;
                 case kAudioDevicePropertyStreams:
                     if (is_input_scope(inAddress->mScope)) {
@@ -556,7 +687,14 @@ static OSStatus BeamLinkMic_GetPropertyData(
                     }
                     return kAudioHardwareNoError;
                 case kAudioObjectPropertyControlList:
-                    *outDataSize = 0;
+                    if (is_output_scope(inAddress->mScope)) {
+                        *outDataSize = 0;
+                    } else {
+                        if (inDataSize < 2 * sizeof(AudioObjectID)) return kAudioHardwareBadPropertySizeError;
+                        ((AudioObjectID*)outData)[0] = kObjectID_Volume_Input_Master;
+                        ((AudioObjectID*)outData)[1] = kObjectID_Mute_Input_Master;
+                        *outDataSize = 2 * sizeof(AudioObjectID);
+                    }
                     return kAudioHardwareNoError;
                 case kAudioDevicePropertyNominalSampleRate:
                     if (inDataSize < sizeof(Float64)) return kAudioHardwareBadPropertySizeError;
@@ -641,6 +779,109 @@ static OSStatus BeamLinkMic_GetPropertyData(
             }
         }
 
+        case kObjectID_Volume_Input_Master:
+            switch (inAddress->mSelector) {
+                case kAudioObjectPropertyBaseClass:
+                    if (inDataSize < sizeof(AudioClassID)) return kAudioHardwareBadPropertySizeError;
+                    *(AudioClassID*)outData = kAudioLevelControlClassID;
+                    *outDataSize = sizeof(AudioClassID);
+                    return kAudioHardwareNoError;
+                case kAudioObjectPropertyClass:
+                    if (inDataSize < sizeof(AudioClassID)) return kAudioHardwareBadPropertySizeError;
+                    *(AudioClassID*)outData = kAudioVolumeControlClassID;
+                    *outDataSize = sizeof(AudioClassID);
+                    return kAudioHardwareNoError;
+                case kAudioObjectPropertyOwner:
+                    if (inDataSize < sizeof(AudioObjectID)) return kAudioHardwareBadPropertySizeError;
+                    *(AudioObjectID*)outData = kObjectID_Device;
+                    *outDataSize = sizeof(AudioObjectID);
+                    return kAudioHardwareNoError;
+                case kAudioObjectPropertyOwnedObjects:
+                    *outDataSize = 0;
+                    return kAudioHardwareNoError;
+                case kAudioControlPropertyScope:
+                    if (inDataSize < sizeof(AudioObjectPropertyScope)) return kAudioHardwareBadPropertySizeError;
+                    *(AudioObjectPropertyScope*)outData = kAudioObjectPropertyScopeInput;
+                    *outDataSize = sizeof(AudioObjectPropertyScope);
+                    return kAudioHardwareNoError;
+                case kAudioControlPropertyElement:
+                    if (inDataSize < sizeof(AudioObjectPropertyElement)) return kAudioHardwareBadPropertySizeError;
+                    *(AudioObjectPropertyElement*)outData = kAudioObjectPropertyElementMain;
+                    *outDataSize = sizeof(AudioObjectPropertyElement);
+                    return kAudioHardwareNoError;
+                case kAudioLevelControlPropertyScalarValue:
+                    if (inDataSize < sizeof(Float32)) return kAudioHardwareBadPropertySizeError;
+                    *(Float32*)outData = atomic_load(&gInputVolumeScalar);
+                    *outDataSize = sizeof(Float32);
+                    return kAudioHardwareNoError;
+                case kAudioLevelControlPropertyDecibelValue:
+                    if (inDataSize < sizeof(Float32)) return kAudioHardwareBadPropertySizeError;
+                    *(Float32*)outData = scalar_to_db(atomic_load(&gInputVolumeScalar));
+                    *outDataSize = sizeof(Float32);
+                    return kAudioHardwareNoError;
+                case kAudioLevelControlPropertyDecibelRange:
+                    if (inDataSize < sizeof(AudioValueRange)) return kAudioHardwareBadPropertySizeError;
+                    ((AudioValueRange*)outData)->mMinimum = kMinVolumeDB;
+                    ((AudioValueRange*)outData)->mMaximum = kMaxVolumeDB;
+                    *outDataSize = sizeof(AudioValueRange);
+                    return kAudioHardwareNoError;
+                case kAudioLevelControlPropertyConvertScalarToDecibels: {
+                    if (inDataSize < sizeof(Float32)) return kAudioHardwareBadPropertySizeError;
+                    Float32 s = *(Float32*)outData;
+                    *(Float32*)outData = scalar_to_db(s);
+                    *outDataSize = sizeof(Float32);
+                    return kAudioHardwareNoError;
+                }
+                case kAudioLevelControlPropertyConvertDecibelsToScalar: {
+                    if (inDataSize < sizeof(Float32)) return kAudioHardwareBadPropertySizeError;
+                    Float32 d = *(Float32*)outData;
+                    *(Float32*)outData = db_to_scalar(d);
+                    *outDataSize = sizeof(Float32);
+                    return kAudioHardwareNoError;
+                }
+                default:
+                    return kAudioHardwareUnknownPropertyError;
+            }
+
+        case kObjectID_Mute_Input_Master:
+            switch (inAddress->mSelector) {
+                case kAudioObjectPropertyBaseClass:
+                    if (inDataSize < sizeof(AudioClassID)) return kAudioHardwareBadPropertySizeError;
+                    *(AudioClassID*)outData = kAudioBooleanControlClassID;
+                    *outDataSize = sizeof(AudioClassID);
+                    return kAudioHardwareNoError;
+                case kAudioObjectPropertyClass:
+                    if (inDataSize < sizeof(AudioClassID)) return kAudioHardwareBadPropertySizeError;
+                    *(AudioClassID*)outData = kAudioMuteControlClassID;
+                    *outDataSize = sizeof(AudioClassID);
+                    return kAudioHardwareNoError;
+                case kAudioObjectPropertyOwner:
+                    if (inDataSize < sizeof(AudioObjectID)) return kAudioHardwareBadPropertySizeError;
+                    *(AudioObjectID*)outData = kObjectID_Device;
+                    *outDataSize = sizeof(AudioObjectID);
+                    return kAudioHardwareNoError;
+                case kAudioObjectPropertyOwnedObjects:
+                    *outDataSize = 0;
+                    return kAudioHardwareNoError;
+                case kAudioControlPropertyScope:
+                    if (inDataSize < sizeof(AudioObjectPropertyScope)) return kAudioHardwareBadPropertySizeError;
+                    *(AudioObjectPropertyScope*)outData = kAudioObjectPropertyScopeInput;
+                    *outDataSize = sizeof(AudioObjectPropertyScope);
+                    return kAudioHardwareNoError;
+                case kAudioControlPropertyElement:
+                    if (inDataSize < sizeof(AudioObjectPropertyElement)) return kAudioHardwareBadPropertySizeError;
+                    *(AudioObjectPropertyElement*)outData = kAudioObjectPropertyElementMain;
+                    *outDataSize = sizeof(AudioObjectPropertyElement);
+                    return kAudioHardwareNoError;
+                case kAudioBooleanControlPropertyValue:
+                    if (inDataSize < sizeof(UInt32)) return kAudioHardwareBadPropertySizeError;
+                    *(UInt32*)outData = atomic_load(&gInputMute);
+                    *outDataSize = sizeof(UInt32);
+                    return kAudioHardwareNoError;
+                default:
+                    return kAudioHardwareUnknownPropertyError;
+            }
+
         default:
             return kAudioHardwareBadObjectError;
     }
@@ -656,8 +897,47 @@ static OSStatus BeamLinkMic_SetPropertyData(
     UInt32 inDataSize,
     const void* inData
 ) {
-    (void)inDriver; (void)inObjectID; (void)inClientProcessID; (void)inAddress;
-    (void)inQualifierDataSize; (void)inQualifierData; (void)inDataSize; (void)inData;
+    (void)inDriver; (void)inClientProcessID;
+    (void)inQualifierDataSize; (void)inQualifierData;
+    if (!inAddress || !inData) return kAudioHardwareIllegalOperationError;
+
+    if (inObjectID == kObjectID_Volume_Input_Master) {
+        if (inDataSize < sizeof(Float32)) return kAudioHardwareBadPropertySizeError;
+        float scalar = atomic_load(&gInputVolumeScalar);
+        if (inAddress->mSelector == kAudioLevelControlPropertyScalarValue) {
+            scalar = *(const Float32*)inData;
+        } else if (inAddress->mSelector == kAudioLevelControlPropertyDecibelValue) {
+            scalar = db_to_scalar(*(const Float32*)inData);
+        } else {
+            return kAudioHardwareUnsupportedOperationError;
+        }
+        if (scalar < 0.0f) scalar = 0.0f;
+        if (scalar > 1.0f) scalar = 1.0f;
+        atomic_store(&gInputVolumeScalar, scalar);
+        if (gPlugInHost) {
+            AudioObjectPropertyAddress changed[2] = {
+                { kAudioLevelControlPropertyScalarValue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain },
+                { kAudioLevelControlPropertyDecibelValue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain }
+            };
+            gPlugInHost->PropertiesChanged(gPlugInHost, kObjectID_Volume_Input_Master, 2, changed);
+        }
+        return kAudioHardwareNoError;
+    }
+
+    if (inObjectID == kObjectID_Mute_Input_Master) {
+        if (inAddress->mSelector != kAudioBooleanControlPropertyValue) return kAudioHardwareUnsupportedOperationError;
+        if (inDataSize < sizeof(UInt32)) return kAudioHardwareBadPropertySizeError;
+        UInt32 muteVal = (*(const UInt32*)inData) ? 1 : 0;
+        atomic_store(&gInputMute, muteVal);
+        if (gPlugInHost) {
+            AudioObjectPropertyAddress changed = {
+                kAudioBooleanControlPropertyValue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain
+            };
+            gPlugInHost->PropertiesChanged(gPlugInHost, kObjectID_Mute_Input_Master, 1, &changed);
+        }
+        return kAudioHardwareNoError;
+    }
+
     return kAudioHardwareUnsupportedOperationError;
 }
 
@@ -781,14 +1061,17 @@ static OSStatus BeamLinkMic_DoIOOperation(
             r = w - kSnapBackFrames;
             avail = kSnapBackFrames;
         }
+        float gain = atomic_load_explicit(&gInputMute, memory_order_relaxed)
+            ? 0.0f
+            : atomic_load_explicit(&gInputVolumeScalar, memory_order_relaxed);
         if (avail >= frames) {
             for (uint32_t i = 0; i < frames; i++) {
-                buf[i] = gRingBuffer[(r + i) & kRingMask];
+                buf[i] = gRingBuffer[(r + i) & kRingMask] * gain;
             }
             atomic_store_explicit(&gReadIdx, r + frames, memory_order_relaxed);
         } else {
             for (uint32_t i = 0; i < avail; i++) {
-                buf[i] = gRingBuffer[(r + i) & kRingMask];
+                buf[i] = gRingBuffer[(r + i) & kRingMask] * gain;
             }
             if (frames > avail) {
                 memset(buf + avail, 0, (frames - avail) * sizeof(float));

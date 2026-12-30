@@ -18,8 +18,22 @@
     <string>1.0.0</string>
     <key>CFBundleSignature</key>
     <string>????</string>
+    <key>CFBundleSupportedPlatforms</key>
+    <array>
+        <string>MacOSX</string>
+    </array>
     <key>CFBundleVersion</key>
     <string>1</string>
+    <key>AudioServerPlugIn_LoadingConditions</key>
+    <dict>
+        <key>IOService Matching</key>
+        <array>
+            <dict>
+                <key>IOProviderClass</key>
+                <string>IOPlatformExpertDevice</string>
+            </dict>
+        </array>
+    </dict>
     <key>CFPlugInFactories</key>
     <dict>
         <key>7B2E4E4A-8A1C-4C1D-9B7E-1A2B3C4D5E6F</key>

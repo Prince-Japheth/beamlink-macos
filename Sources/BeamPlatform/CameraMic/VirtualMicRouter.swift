@@ -2,6 +2,7 @@ import AVFoundation
 import AudioToolbox
 import CoreAudio
 import Foundation
+import os
 
 /// Discovers, installs, and uninstalls the bundled `BeamLinkMic.driver` CoreAudio HAL virtual mic
 /// (or falls back to BlackHole if the user already has it installed).
@@ -214,12 +215,14 @@ public final class VirtualMicRouter: @unchecked Sendable {
 /// Streams incoming Int16 48kHz mono PCM packets directly to a target CoreAudio device
 /// (such as "BeamLink Phone Mic") so every Mac app can pick it as a real microphone.
 public final class VirtualMicPcmOutput: @unchecked Sendable {
+    private static let logger = Logger(subsystem: "com.beamlink.macos", category: "VirtualMicPcmOutput")
     private var engine = AVAudioEngine()
     private var playerNode = AVAudioPlayerNode()
     private let format: AVAudioFormat
     private let lock = NSLock()
     private var isRunning = false
     private var activeDeviceID: AudioDeviceID = 0
+    private var packetCounter: Int = 0
 
     public var isMuted: Bool = false {
         didSet {
@@ -230,11 +233,12 @@ public final class VirtualMicPcmOutput: @unchecked Sendable {
     }
 
     public init(sampleRate: Double = 48_000, channels: AVAudioChannelCount = 1) {
+        // AVAudioMixerNode on macOS requires canonical Float32 non-interleaved PCM.
         self.format = AVAudioFormat(
-            commonFormat: .pcmFormatInt16,
+            commonFormat: .pcmFormatFloat32,
             sampleRate: sampleRate,
             channels: channels,
-            interleaved: true
+            interleaved: false
         )!
     }
 
@@ -248,6 +252,7 @@ public final class VirtualMicPcmOutput: @unchecked Sendable {
         let newEngine = AVAudioEngine()
         let newPlayer = AVAudioPlayerNode()
         guard let outputUnit = newEngine.outputNode.audioUnit else {
+            Self.logger.error("VirtualMicPcmOutput: outputNode.audioUnit is nil")
             return false
         }
         var target = deviceID
@@ -260,11 +265,13 @@ public final class VirtualMicPcmOutput: @unchecked Sendable {
             UInt32(MemoryLayout<AudioDeviceID>.size)
         )
         guard status == noErr else {
+            Self.logger.error("VirtualMicPcmOutput: AudioUnitSetProperty CurrentDevice(\(deviceID)) failed with \(status)")
             return false
         }
 
         newEngine.attach(newPlayer)
         newEngine.connect(newPlayer, to: newEngine.mainMixerNode, format: format)
+        newEngine.prepare()
         do {
             try newEngine.start()
             newPlayer.volume = isMuted ? 0.0 : 1.0
@@ -273,8 +280,11 @@ public final class VirtualMicPcmOutput: @unchecked Sendable {
             self.playerNode = newPlayer
             self.activeDeviceID = deviceID
             self.isRunning = true
+            self.packetCounter = 0
+            Self.logger.info("VirtualMicPcmOutput started on deviceID=\(deviceID) sampleRate=\(self.format.sampleRate)")
             return true
         } catch {
+            Self.logger.error("VirtualMicPcmOutput engine.start() failed: \(error.localizedDescription, privacy: .public)")
             return false
         }
     }
@@ -286,18 +296,30 @@ public final class VirtualMicPcmOutput: @unchecked Sendable {
             return
         }
         let node = playerNode
+        packetCounter += 1
+        let count = packetCounter
         lock.unlock()
 
-        let frameCount = UInt32(data.count / MemoryLayout<Int16>.size)
+        let frameCount = data.count / MemoryLayout<Int16>.size
         guard frameCount > 0,
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount),
-              let dst = buffer.int16ChannelData?[0] else {
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frameCount)),
+              let dst = buffer.floatChannelData?[0] else {
             return
         }
-        buffer.frameLength = frameCount
+        buffer.frameLength = AVAudioFrameCount(frameCount)
+        var peak: Float = 0
         data.withUnsafeBytes { raw in
             guard let src = raw.bindMemory(to: Int16.self).baseAddress else { return }
-            dst.update(from: src, count: Int(frameCount))
+            let scale: Float = 1.0 / 32768.0
+            for i in 0..<frameCount {
+                let s = Float(src[i]) * scale
+                dst[i] = s
+                let a = abs(s)
+                if a > peak { peak = a }
+            }
+        }
+        if count == 1 || count % 100 == 0 {
+            Self.logger.info("VirtualMicPcmOutput pkt#\(count) frames=\(frameCount) peak=\(String(format: "%.3f", peak), privacy: .public)")
         }
         node.scheduleBuffer(buffer, completionHandler: nil)
     }

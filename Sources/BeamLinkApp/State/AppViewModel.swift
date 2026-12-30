@@ -35,7 +35,10 @@ public final class AppViewModel: ObservableObject {
     @Published public var remoteCameraTrack: RTCVideoTrack?
     @Published public var isCameraMicMuted: Bool = false
     @Published public var virtualMicName: String? = VirtualMicRouter.virtualMicDeviceName()
+    @Published public var isVirtualMicFilePresent: Bool = VirtualMicRouter.isDriverFilePresent
     @Published public var isInstallingVirtualMic: Bool = false
+    @Published public var virtualMicInstallMessage: String?
+    @Published public var virtualMicInstallIsError: Bool = false
     @Published public var monitorPhoneMicOnSpeakers: Bool = false {
         didSet { cameraMic.monitorOnSpeakers = monitorPhoneMicOnSpeakers }
     }
@@ -852,21 +855,28 @@ public final class AppViewModel: ObservableObject {
     }
 
     public func refreshVirtualMicStatus() {
+        isVirtualMicFilePresent = VirtualMicRouter.isDriverFilePresent
         virtualMicName = VirtualMicRouter.virtualMicDeviceName()
     }
 
     public func installVirtualMicDriver() {
         guard !isInstallingVirtualMic else { return }
         isInstallingVirtualMic = true
+        virtualMicInstallIsError = false
+        virtualMicInstallMessage = "Waiting for administrator permission & reloading macOS audio…"
         lastFeedback = "Installing BeamLink Phone Mic..."
         Task {
             let result = await VirtualMicRouter.installDriverFromBundle()
             isInstallingVirtualMic = false
-            virtualMicName = VirtualMicRouter.virtualMicDeviceName()
+            refreshVirtualMicStatus()
             switch result {
             case .success(let msg):
+                virtualMicInstallIsError = false
+                virtualMicInstallMessage = msg
                 lastFeedback = msg
             case .failure(let err):
+                virtualMicInstallIsError = true
+                virtualMicInstallMessage = err.localizedDescription
                 lastFeedback = err.localizedDescription
             }
         }
@@ -875,14 +885,20 @@ public final class AppViewModel: ObservableObject {
     public func uninstallVirtualMicDriver() {
         guard !isInstallingVirtualMic else { return }
         isInstallingVirtualMic = true
+        virtualMicInstallIsError = false
+        virtualMicInstallMessage = "Removing BeamLink Phone Mic & reloading macOS audio…"
         Task {
             let result = await VirtualMicRouter.uninstallDriver()
             isInstallingVirtualMic = false
-            virtualMicName = VirtualMicRouter.virtualMicDeviceName()
+            refreshVirtualMicStatus()
             switch result {
             case .success(let msg):
+                virtualMicInstallIsError = false
+                virtualMicInstallMessage = msg
                 lastFeedback = msg
             case .failure(let err):
+                virtualMicInstallIsError = true
+                virtualMicInstallMessage = err.localizedDescription
                 lastFeedback = err.localizedDescription
             }
         }

@@ -7,6 +7,11 @@ import Foundation
 /// (or falls back to BlackHole if the user already has it installed).
 public final class VirtualMicRouter: @unchecked Sendable {
     public static let virtualMicUID = "com.beamlink.virtualmic.device"
+    public static let installedDriverPath = "/Library/Audio/Plug-Ins/HAL/BeamLinkMic.driver"
+
+    public static var isDriverFilePresent: Bool {
+        FileManager.default.fileExists(atPath: installedDriverPath)
+    }
 
     public static var isDriverInstalled: Bool {
         findVirtualMicDeviceID() != nil
@@ -90,7 +95,7 @@ public final class VirtualMicRouter: @unchecked Sendable {
         }
 
         let escapedSrc = driverURL.path.replacingOccurrences(of: "'", with: "'\\''")
-        let shellCmd = "rm -rf /Library/Audio/Plug-Ins/HAL/BeamLinkMic.driver && mkdir -p /Library/Audio/Plug-Ins/HAL && cp -R '\(escapedSrc)' /Library/Audio/Plug-Ins/HAL/BeamLinkMic.driver && chown -R root:wheel /Library/Audio/Plug-Ins/HAL/BeamLinkMic.driver && launchctl kickstart -kp system/com.apple.audio.coreaudiod"
+        let shellCmd = "rm -rf '\(installedDriverPath)' && mkdir -p /Library/Audio/Plug-Ins/HAL && cp -R '\(escapedSrc)' '\(installedDriverPath)' && chown -R root:wheel '\(installedDriverPath)' && (killall -9 coreaudiod 2>/dev/null || launchctl kickstart -kp system/com.apple.audio.coreaudiod)"
         let escapedForAppleScript = shellCmd
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
@@ -127,7 +132,7 @@ public final class VirtualMicRouter: @unchecked Sendable {
         case .failure(let err):
             return .failure(err)
         case .success:
-            for _ in 0..<8 {
+            for _ in 0..<20 {
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 if let name = virtualMicDeviceName() {
                     return .success("\(name) installed and ready!")
@@ -136,13 +141,13 @@ public final class VirtualMicRouter: @unchecked Sendable {
             return .failure(NSError(
                 domain: "VirtualMicRouter",
                 code: -2,
-                userInfo: [NSLocalizedDescriptionKey: "Driver copied, but macOS hasn't listed BeamLink Phone Mic yet. Try restarting your Mac if it doesn't appear."]
+                userInfo: [NSLocalizedDescriptionKey: "Driver copied, but macOS audio hasn't listed BeamLink Phone Mic yet. Click Finish Setup or restart your Mac."]
             ))
         }
     }
 
     public static func uninstallDriver() async -> Result<String, Error> {
-        let script = "do shell script \"rm -rf /Library/Audio/Plug-Ins/HAL/BeamLinkMic.driver && launchctl kickstart -kp system/com.apple.audio.coreaudiod\" with administrator privileges"
+        let script = "do shell script \"rm -rf '\(installedDriverPath)' && (killall -9 coreaudiod 2>/dev/null || launchctl kickstart -kp system/com.apple.audio.coreaudiod)\" with administrator privileges"
         return await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 let proc = Process()

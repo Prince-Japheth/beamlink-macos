@@ -8,6 +8,7 @@ public struct CameraMicView: View {
     @State private var phoneFacing: String = "back"
     @AppStorage("beamlink.cameraMicTourSeen") private var hasSeenTour: Bool = false
     @State private var showTour: Bool = false
+    @State private var showInstallWarning: Bool = false
 
     public init(viewModel: AppViewModel) {
         self.viewModel = viewModel
@@ -149,7 +150,7 @@ public struct CameraMicView: View {
                             }
                             Spacer()
                             Button("Finish Setup") {
-                                viewModel.installVirtualMicDriver()
+                                showInstallWarning = true
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
@@ -159,13 +160,13 @@ public struct CameraMicView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Install “BeamLink Phone Mic”")
                                     .font(.subheadline.weight(.medium))
-                                Text("One-click setup so Zoom, Meet, Discord & FaceTime see your phone as a real Mac mic.")
+                                Text("One-click setup so Zoom, Meet, Discord & FaceTime see your phone as a real Mac mic. macOS will ask for your password once.")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
                             Button("Enable Mac Virtual Mic") {
-                                viewModel.installVirtualMicDriver()
+                                showInstallWarning = true
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
@@ -226,6 +227,14 @@ public struct CameraMicView: View {
                 showTour = false
             }
         }
+        .alert("Administrator Permission Required", isPresented: $showInstallWarning) {
+            Button("Continue") {
+                viewModel.installVirtualMicDriver()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Next, macOS will ask for administrator access and say “Apple could not verify this script is free of malware.”\n\nThat standard warning appears because BeamLink copies the local BeamLinkMic.driver into /Library/Audio/Plug-Ins/HAL/ and restarts macOS audio so apps like Zoom, Meet, FaceTime, and Discord can see your phone as a real microphone. Nothing else on your Mac is modified.")
+        }
     }
 }
 
@@ -237,7 +246,7 @@ private struct CameraMicTourSheet: View {
         (
             "mic.fill",
             "Phone Mic as a Real Mac Mic",
-            "In BeamLink › Pairing & Settings › Camera & Mic, click “Enable Mac Virtual Mic” and enter your Mac password once. BeamLink installs a universal CoreAudio driver so “BeamLink Phone Mic” shows up in Zoom, Google Meet, FaceTime, and Discord."
+            "In BeamLink › Pairing & Settings › Camera & Mic, click “Enable Mac Virtual Mic”. macOS will show a standard “Apple could not verify this script” admin prompt — enter your password once so “BeamLink Phone Mic” appears in Zoom, Google Meet, FaceTime, and Discord."
         ),
         (
             "video.fill",

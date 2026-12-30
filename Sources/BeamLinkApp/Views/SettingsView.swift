@@ -184,6 +184,21 @@ public struct SettingsView: View {
                 ))
             }
 
+            Section("Screen Share Limitations") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Enforced by macOS and Android for security and power management:")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Label("Sleep & lock: Capture pauses while either device sleeps or locks, and remote input is blocked until unlocked.", systemImage: "lock.fill")
+                    Label("Display off / lid closed: macOS suspends capture without an external or virtual display.", systemImage: "display")
+                    Label("Protected apps: Android blanks banking, password, DRM, and view-once apps (FLAG_SECURE).", systemImage: "eye.slash")
+                    Label("Android 14+ prompt: Each phone screen share requires tapping “Start now”.", systemImage: "checkmark.shield")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.vertical, 2)
+            }
+
             Section("Storage & Startup") {
                 LabeledContent("Downloads folder") {
                     HStack(spacing: 6) {

@@ -43,6 +43,8 @@ public final class AppViewModel: ObservableObject {
         didSet { cameraMic.monitorOnSpeakers = monitorPhoneMicOnSpeakers }
     }
     @Published public var shouldOpenCameraPopout: Bool = false
+    @Published public var shouldOpenPhoneMicGuide: Bool = false
+    @Published public var isPhoneMicDefaultInput: Bool = VirtualMicRouter.isVirtualMicDefaultInput()
     private let cameraMic = CameraMicWebRTCManager()
 
     public var obsFeedURL: String { cameraMic.mjpegServer.feedURLString }
@@ -857,6 +859,19 @@ public final class AppViewModel: ObservableObject {
     public func refreshVirtualMicStatus() {
         isVirtualMicFilePresent = VirtualMicRouter.isDriverFilePresent
         virtualMicName = VirtualMicRouter.virtualMicDeviceName()
+        isPhoneMicDefaultInput = VirtualMicRouter.isVirtualMicDefaultInput()
+    }
+
+    public func openSoundInputSettings() {
+        let urls = [
+            "x-apple.systempreferences:com.apple.Sound-Settings.extension?input",
+            "x-apple.systempreferences:com.apple.preference.sound?input"
+        ]
+        for raw in urls {
+            if let url = URL(string: raw), NSWorkspace.shared.open(url) {
+                return
+            }
+        }
     }
 
     public func installVirtualMicDriver() {
@@ -1107,8 +1122,16 @@ public final class AppViewModel: ObservableObject {
                 await cameraMic.handleRemoteStop(payload)
             }
         case .mediaOfferReceived(_, let payload):
+            let includesMic = (payload.mode == "mic" || payload.mode == "both")
             Task {
                 await cameraMic.handleRemoteOffer(payload, iceConfig: currentIceConfig())
+                if includesMic {
+                    refreshVirtualMicStatus()
+                    let hideGuide = UserDefaults.standard.bool(forKey: "beamlink.hidePhoneMicSetupGuide")
+                    if !hideGuide && !isPhoneMicDefaultInput && virtualMicName != nil {
+                        shouldOpenPhoneMicGuide = true
+                    }
+                }
             }
         case .mediaAnswerReceived(_, let payload):
             cameraMic.handleRemoteAnswer(payload)

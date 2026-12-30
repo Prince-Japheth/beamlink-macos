@@ -13,6 +13,7 @@ public enum CameraMicRole: Sendable, Equatable {
 /// Bidirectional WebRTC camera & microphone bridge on macOS.
 /// Runs independently of screen sharing so both features stay clean and reliable.
 public final class CameraMicWebRTCManager: NSObject, @unchecked Sendable {
+    public static let micPcmChannelLabel = "beamlink-mic-pcm"
     private static let logger = Logger(subsystem: "com.beamlink.macos", category: "CameraMic")
 
     private let factory: RTCPeerConnectionFactory
@@ -22,6 +23,10 @@ public final class CameraMicWebRTCManager: NSObject, @unchecked Sendable {
     private var localVideoSource: RTCVideoSource?
     private var localAudioTrack: RTCAudioTrack?
     private var remoteAudioTrack: RTCAudioTrack?
+    private var micDataChannel: RTCDataChannel?
+    private let virtualMicOutput = VirtualMicPcmOutput()
+    private let speakerMonitor = PcmAudioPlayer()
+    public let mjpegServer = LocalMjpegCameraServer()
     private var pendingRemoteIce: [RTCIceCandidate] = []
     private var hasRemoteDescription = false
 
@@ -30,6 +35,18 @@ public final class CameraMicWebRTCManager: NSObject, @unchecked Sendable {
     public private(set) var activeMode: String = "both"
     public private(set) var latestRemoteVideoTrack: RTCVideoTrack?
     public private(set) var isMuted: Bool = false
+    public private(set) var isUsingVirtualMic: Bool = false
+    public var monitorOnSpeakers: Bool = false {
+        didSet {
+            if role == .viewing && (activeMode == "mic" || activeMode == "both") {
+                if monitorOnSpeakers || !isUsingVirtualMic {
+                    speakerMonitor.start()
+                } else {
+                    speakerMonitor.stop()
+                }
+            }
+        }
+    }
 
     public var onOfferCreated: (@Sendable (MediaOfferPayload) -> Void)?
     public var onAnswerCreated: (@Sendable (MediaAnswerPayload) -> Void)?
@@ -135,7 +152,27 @@ public final class CameraMicWebRTCManager: NSObject, @unchecked Sendable {
         isMuted = false
         hasRemoteDescription = false
         pendingRemoteIce.removeAll()
-        onStateChanged?(.viewing, "Receiving Android \(Self.label(for: payload.mode))...")
+
+        if payload.hasVideo {
+            mjpegServer.start()
+        }
+        if payload.hasAudio {
+            if let devID = VirtualMicRouter.findVirtualMicDeviceID(),
+               virtualMicOutput.start(deviceID: devID) {
+                isUsingVirtualMic = true
+                virtualMicOutput.isMuted = isMuted
+                if monitorOnSpeakers {
+                    speakerMonitor.isMuted = isMuted
+                    speakerMonitor.start()
+                }
+            } else {
+                isUsingVirtualMic = false
+                speakerMonitor.isMuted = isMuted
+                speakerMonitor.start()
+            }
+        }
+        let micNote = isUsingVirtualMic ? " → BeamLink Phone Mic" : ""
+        onStateChanged?(.viewing, "Receiving Android \(Self.label(for: payload.mode))\(micNote)...")
 
         let pc = makePeerConnection(iceConfig: iceConfig)
         self.peerConnection = pc
@@ -206,7 +243,9 @@ public final class CameraMicWebRTCManager: NSObject, @unchecked Sendable {
         if role == .sharing {
             localAudioTrack?.isEnabled = !isMuted
         } else {
-            remoteAudioTrack?.isEnabled = !isMuted
+            remoteAudioTrack?.isEnabled = false
+            virtualMicOutput.isMuted = isMuted
+            speakerMonitor.isMuted = isMuted
         }
     }
 
@@ -226,6 +265,13 @@ public final class CameraMicWebRTCManager: NSObject, @unchecked Sendable {
     }
 
     private func stopInternal() async {
+        latestRemoteVideoTrack?.remove(mjpegServer)
+        mjpegServer.stop()
+        virtualMicOutput.stop()
+        speakerMonitor.stop()
+        micDataChannel?.delegate = nil
+        micDataChannel?.close()
+        micDataChannel = nil
         await cameraCapturer?.stopCapture()
         cameraCapturer = nil
         localVideoSource = nil
@@ -239,6 +285,7 @@ public final class CameraMicWebRTCManager: NSObject, @unchecked Sendable {
         hasRemoteDescription = false
         pendingRemoteIce.removeAll()
         isMuted = false
+        isUsingVirtualMic = false
         role = .idle
         onRemoteVideoTrack?(nil)
         onStateChanged?(.idle, "Idle")
@@ -279,12 +326,16 @@ extension CameraMicWebRTCManager: RTCPeerConnectionDelegate {
 
     public func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
         if let vt = stream.videoTracks.first {
+            latestRemoteVideoTrack?.remove(mjpegServer)
             latestRemoteVideoTrack = vt
+            vt.add(mjpegServer)
             onRemoteVideoTrack?(vt)
         }
         if let at = stream.audioTracks.first {
             remoteAudioTrack = at
-            at.isEnabled = !isMuted
+            // When routing PCM DataChannel into virtual mic / speaker monitor, keep WebRTC track muted
+            // so audio never plays twice.
+            at.isEnabled = !isUsingVirtualMic && !monitorOnSpeakers && !isMuted
         }
     }
 
@@ -294,9 +345,10 @@ extension CameraMicWebRTCManager: RTCPeerConnectionDelegate {
     public func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
         switch newState {
         case .connected, .completed:
+            let micNote = (role == .viewing && isUsingVirtualMic) ? " → BeamLink Phone Mic" : ""
             let msg = role == .sharing
                 ? "Streaming Mac \(Self.label(for: activeMode)) to Android"
-                : "Viewing Android \(Self.label(for: activeMode))"
+                : "Viewing Android \(Self.label(for: activeMode))\(micNote)"
             onStateChanged?(role, msg)
         case .failed, .closed:
             guard peerConnection === self.peerConnection, role != .idle else { return }
@@ -322,15 +374,44 @@ extension CameraMicWebRTCManager: RTCPeerConnectionDelegate {
     }
 
     public func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
-    public func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
+
+    public func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {
+        if dataChannel.label == Self.micPcmChannelLabel {
+            dataChannel.delegate = self
+            micDataChannel = dataChannel
+            // Prefer the raw 48kHz Int16 PCM channel; silence WebRTC's duplicate track.
+            remoteAudioTrack?.isEnabled = false
+        }
+    }
 
     public func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams mediaStreams: [RTCMediaStream]) {
         if let vt = rtpReceiver.track as? RTCVideoTrack {
+            latestRemoteVideoTrack?.remove(mjpegServer)
             latestRemoteVideoTrack = vt
+            vt.add(mjpegServer)
             onRemoteVideoTrack?(vt)
         } else if let at = rtpReceiver.track as? RTCAudioTrack {
             remoteAudioTrack = at
-            at.isEnabled = !isMuted
+            at.isEnabled = !isUsingVirtualMic && !monitorOnSpeakers && !isMuted
+        }
+    }
+}
+
+extension CameraMicWebRTCManager: RTCDataChannelDelegate {
+    public func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {}
+
+    public func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
+        guard dataChannel.label == Self.micPcmChannelLabel,
+              buffer.isBinary,
+              role == .viewing,
+              !isMuted else {
+            return
+        }
+        if isUsingVirtualMic {
+            virtualMicOutput.enqueuePcm(buffer.data)
+        }
+        if monitorOnSpeakers || !isUsingVirtualMic {
+            speakerMonitor.enqueuePcm(buffer.data)
         }
     }
 }

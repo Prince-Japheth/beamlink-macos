@@ -242,3 +242,4 @@ public struct ClipboardTabView: View {
         viewModel.sendClipboardNow()
     }
 }
+

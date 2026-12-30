@@ -69,6 +69,40 @@ public final class VirtualMicRouter: @unchecked Sendable {
         return stringProperty(dev, selector: kAudioObjectPropertyName) ?? "BeamLink Phone Mic"
     }
 
+    public static func defaultInputDeviceID() -> AudioDeviceID? {
+        var addr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultInputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var deviceID: AudioDeviceID = 0
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &addr,
+            0,
+            nil,
+            &size,
+            &deviceID
+        ) == noErr, deviceID != kAudioObjectUnknown else {
+            return nil
+        }
+        return deviceID
+    }
+
+    public static func defaultInputDeviceName() -> String? {
+        guard let dev = defaultInputDeviceID() else { return nil }
+        return stringProperty(dev, selector: kAudioObjectPropertyName)
+    }
+
+    public static func isVirtualMicDefaultInput() -> Bool {
+        guard let currentID = defaultInputDeviceID(),
+              let targetID = findVirtualMicDeviceID() else {
+            return false
+        }
+        return currentID == targetID
+    }
+
     private static func stringProperty(_ deviceID: AudioDeviceID, selector: AudioObjectPropertySelector) -> String? {
         var addr = AudioObjectPropertyAddress(
             mSelector: selector,

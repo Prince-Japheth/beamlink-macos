@@ -42,13 +42,10 @@ public struct ClipboardTabView: View {
 
     public init(viewModel: AppViewModel) {
         self.viewModel = viewModel
-        let standaloneRunning = !NSRunningApplication
-            .runningApplications(withBundleIdentifier: "com.beamlink.beamclip")
-            .isEmpty
         _store = StateObject(
             wrappedValue: ClipboardHistoryStore(
                 appFolderName: "BeamClip",
-                monitorPasteboard: !standaloneRunning
+                monitorPasteboard: false
             )
         )
     }

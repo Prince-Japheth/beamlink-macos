@@ -277,6 +277,80 @@ public struct SmsSendResultPayload: Codable, Sendable, Equatable {
     }
 }
 
+public struct MediaStreamRequestPayload: Codable, Sendable, Equatable {
+    public var type: String = "media_stream_request"
+    public let mode: String // "camera", "mic", "both"
+    public let facing: String // "front", "back"
+
+    public init(mode: String = "both", facing: String = "back") {
+        self.mode = mode
+        self.facing = facing
+    }
+}
+
+public struct MediaStreamStopPayload: Codable, Sendable, Equatable {
+    public var type: String = "media_stream_stop"
+    public let sessionId: String
+    public let reason: String
+
+    public init(sessionId: String, reason: String = "Stopped by user") {
+        self.sessionId = sessionId
+        self.reason = reason
+    }
+}
+
+public struct MediaOfferPayload: Codable, Sendable, Equatable {
+    public var type: String = "media_offer"
+    public let sessionId: String
+    public let sdp: String
+    public let hasVideo: Bool
+    public let hasAudio: Bool
+    public let mode: String
+    public let facing: String
+
+    public init(
+        sessionId: String,
+        sdp: String,
+        hasVideo: Bool,
+        hasAudio: Bool,
+        mode: String = "both",
+        facing: String = "back"
+    ) {
+        self.sessionId = sessionId
+        self.sdp = sdp
+        self.hasVideo = hasVideo
+        self.hasAudio = hasAudio
+        self.mode = mode
+        self.facing = facing
+    }
+}
+
+public struct MediaAnswerPayload: Codable, Sendable, Equatable {
+    public var type: String = "media_answer"
+    public let sessionId: String
+    public let sdp: String
+
+    public init(sessionId: String, sdp: String) {
+        self.sessionId = sessionId
+        self.sdp = sdp
+    }
+}
+
+public struct MediaIcePayload: Codable, Sendable, Equatable {
+    public var type: String = "media_ice"
+    public let sessionId: String
+    public let candidate: String
+    public let sdpMid: String?
+    public let sdpMLineIndex: Int
+
+    public init(sessionId: String, candidate: String, sdpMid: String?, sdpMLineIndex: Int) {
+        self.sessionId = sessionId
+        self.candidate = candidate
+        self.sdpMid = sdpMid
+        self.sdpMLineIndex = sdpMLineIndex
+    }
+}
+
 public struct TransferInitPayload: Codable, Sendable, Equatable {
     public var type: String = "transfer_init"
     public let transferId: String
@@ -464,6 +538,11 @@ public enum ControlMessage: Sendable, Equatable {
     case smsReceived(SmsReceivedPayload)
     case smsSend(SmsSendPayload)
     case smsSendResult(SmsSendResultPayload)
+    case mediaStreamRequest(MediaStreamRequestPayload)
+    case mediaStreamStop(MediaStreamStopPayload)
+    case mediaOffer(MediaOfferPayload)
+    case mediaAnswer(MediaAnswerPayload)
+    case mediaIce(MediaIcePayload)
     case transferInit(TransferInitPayload)
     case transferAck(TransferAckPayload)
     case transferComplete(TransferCompletePayload)
@@ -495,6 +574,11 @@ public enum ControlMessage: Sendable, Equatable {
         case .smsReceived(let p): return try encoder.encode(p)
         case .smsSend(let p): return try encoder.encode(p)
         case .smsSendResult(let p): return try encoder.encode(p)
+        case .mediaStreamRequest(let p): return try encoder.encode(p)
+        case .mediaStreamStop(let p): return try encoder.encode(p)
+        case .mediaOffer(let p): return try encoder.encode(p)
+        case .mediaAnswer(let p): return try encoder.encode(p)
+        case .mediaIce(let p): return try encoder.encode(p)
         case .transferInit(let p): return try encoder.encode(p)
         case .transferAck(let p): return try encoder.encode(p)
         case .transferComplete(let p): return try encoder.encode(p)
@@ -525,6 +609,11 @@ public enum ControlMessage: Sendable, Equatable {
         case "sms_received": return .smsReceived(try decoder.decode(SmsReceivedPayload.self, from: data))
         case "sms_send": return .smsSend(try decoder.decode(SmsSendPayload.self, from: data))
         case "sms_send_result": return .smsSendResult(try decoder.decode(SmsSendResultPayload.self, from: data))
+        case "media_stream_request": return .mediaStreamRequest(try decoder.decode(MediaStreamRequestPayload.self, from: data))
+        case "media_stream_stop": return .mediaStreamStop(try decoder.decode(MediaStreamStopPayload.self, from: data))
+        case "media_offer": return .mediaOffer(try decoder.decode(MediaOfferPayload.self, from: data))
+        case "media_answer": return .mediaAnswer(try decoder.decode(MediaAnswerPayload.self, from: data))
+        case "media_ice": return .mediaIce(try decoder.decode(MediaIcePayload.self, from: data))
         case "transfer_init": return .transferInit(try decoder.decode(TransferInitPayload.self, from: data))
         case "transfer_ack": return .transferAck(try decoder.decode(TransferAckPayload.self, from: data))
         case "transfer_complete": return .transferComplete(try decoder.decode(TransferCompletePayload.self, from: data))

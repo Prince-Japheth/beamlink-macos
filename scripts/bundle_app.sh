@@ -462,10 +462,25 @@ EOF
   fi
 fi
 
+DRIVER_DIR="$CONTENTS_DIR/Resources/BeamLinkMic.driver"
+if [ -f "$ROOT/Sources/BeamLinkMicDriver/BeamLinkMicDriver.c" ]; then
+  echo "Building BeamLinkMic.driver (universal CoreAudio HAL virtual mic)..."
+  mkdir -p "$DRIVER_DIR/Contents/MacOS"
+  cp "$ROOT/Sources/BeamLinkMicDriver/Info.plist" "$DRIVER_DIR/Contents/Info.plist"
+  clang -arch arm64 -arch x86_64 -bundle -O2 -Wall \
+    -framework CoreFoundation -framework CoreAudio \
+    -o "$DRIVER_DIR/Contents/MacOS/BeamLinkMic" \
+    "$ROOT/Sources/BeamLinkMicDriver/BeamLinkMicDriver.c"
+fi
+
 CONTROLS_ENT="$ROOT/Sources/BeamLinkControls/BeamLinkControls.entitlements"
 SHARE_ENT="$ROOT/Sources/BeamLinkShare/BeamLinkShare.entitlements"
 SIGN_ID="$(security find-identity -p codesigning 2>/dev/null | grep 'BeamLink Local Dev' | head -n 1 | awk '{print $2}')"
 if [ -n "$SIGN_ID" ]; then
+  if [ -d "$DRIVER_DIR" ]; then
+    echo "Signing BeamLinkMic.driver with BeamLink Local Dev (${SIGN_ID})..."
+    codesign --force --sign "$SIGN_ID" "$DRIVER_DIR"
+  fi
   if [ -d "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex" ]; then
     echo "Signing BeamLinkControls.appex (sandboxed) with BeamLink Local Dev (${SIGN_ID})..."
     codesign --force --sign "$SIGN_ID" --entitlements "$CONTROLS_ENT" "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex"
@@ -481,6 +496,9 @@ if [ -n "$SIGN_ID" ]; then
   fi
   codesign --force --sign "$SIGN_ID" "$APP_DIR"
 else
+  if [ -d "$DRIVER_DIR" ]; then
+    codesign --force --sign - "$DRIVER_DIR"
+  fi
   if [ -d "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex" ]; then
     codesign --force --sign - --entitlements "$CONTROLS_ENT" "$CONTENTS_DIR/PlugIns/BeamLinkControls.appex"
   fi

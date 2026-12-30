@@ -51,6 +51,14 @@ public struct SettingsWindowView: View {
                     }
                 }
 
+            CameraMicView(viewModel: viewModel)
+                .tabItem {
+                    HStack(spacing: 4) {
+                        IconsaxIcon("video", size: 14)
+                        Text("Camera & Mic")
+                    }
+                }
+
             SettingsView(viewModel: viewModel)
                 .tabItem {
                     HStack(spacing: 4) {

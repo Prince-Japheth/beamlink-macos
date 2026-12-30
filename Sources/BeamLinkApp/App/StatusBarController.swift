@@ -22,6 +22,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     private var settingsWindow: NSWindow?
     private var screenShareWindow: NSWindow?
     private var cameraPopoutWindow: NSWindow?
+    private var phoneMicGuideWindow: NSWindow?
     private var aboutWindow: NSWindow?
     private var embeddedClipStatusController: EmbeddedClipStatusController?
     private var cancellables = Set<AnyCancellable>()
@@ -113,6 +114,25 @@ final class StatusBarController: NSObject, NSWindowDelegate {
                 guard let self, shouldOpen else { return }
                 self.viewModel.shouldOpenCameraPopout = false
                 self.openCameraPopout()
+            }
+            .store(in: &cancellables)
+
+        viewModel.$shouldOpenPhoneMicGuide
+            .receive(on: RunLoop.main)
+            .sink { [weak self] shouldOpen in
+                guard let self, shouldOpen else { return }
+                self.viewModel.shouldOpenPhoneMicGuide = false
+                self.openPhoneMicGuide()
+            }
+            .store(in: &cancellables)
+
+        viewModel.$cameraMicRole
+            .receive(on: RunLoop.main)
+            .sink { [weak self] role in
+                guard let self else { return }
+                if role == .idle {
+                    self.phoneMicGuideWindow?.close()
+                }
             }
             .store(in: &cancellables)
     }
@@ -265,13 +285,37 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         cameraPopoutWindow?.makeKeyAndOrderFront(nil)
     }
 
+    func openPhoneMicGuide() {
+        if phoneMicGuideWindow == nil {
+            let hosting = NSHostingController(
+                rootView: PhoneMicGuideWindowView(viewModel: viewModel) { [weak self] in
+                    self?.phoneMicGuideWindow?.close()
+                }
+            )
+            let window = NSWindow(contentViewController: hosting)
+            window.title = "BeamLink Phone Mic"
+            window.styleMask = [.titled, .closable]
+            window.level = .floating
+            window.isReleasedWhenClosed = false
+            window.setContentSize(hosting.view.fittingSize)
+            window.center()
+            window.delegate = self
+            phoneMicGuideWindow = window
+        }
+        phoneMicGuideWindow?.center()
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        phoneMicGuideWindow?.makeKeyAndOrderFront(nil)
+    }
+
     func windowWillClose(_ notification: Notification) {
         guard let win = notification.object as? NSWindow else { return }
-        if win === screenShareWindow || win === settingsWindow || win === aboutWindow || win === cameraPopoutWindow {
+        if win === screenShareWindow || win === settingsWindow || win === aboutWindow || win === cameraPopoutWindow || win === phoneMicGuideWindow {
             let anyVisible = (screenShareWindow?.isVisible == true && win !== screenShareWindow)
                 || (settingsWindow?.isVisible == true && win !== settingsWindow)
                 || (aboutWindow?.isVisible == true && win !== aboutWindow)
                 || (cameraPopoutWindow?.isVisible == true && win !== cameraPopoutWindow)
+                || (phoneMicGuideWindow?.isVisible == true && win !== phoneMicGuideWindow)
             if !anyVisible {
                 NSApp.setActivationPolicy(.accessory)
             }

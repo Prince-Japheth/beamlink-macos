@@ -34,7 +34,16 @@ public final class AppViewModel: ObservableObject {
     @Published public var cameraMicStatus: String = "Idle"
     @Published public var remoteCameraTrack: RTCVideoTrack?
     @Published public var isCameraMicMuted: Bool = false
+    @Published public var virtualMicName: String? = VirtualMicRouter.virtualMicDeviceName()
+    @Published public var isInstallingVirtualMic: Bool = false
+    @Published public var monitorPhoneMicOnSpeakers: Bool = false {
+        didSet { cameraMic.monitorOnSpeakers = monitorPhoneMicOnSpeakers }
+    }
+    @Published public var shouldOpenCameraPopout: Bool = false
     private let cameraMic = CameraMicWebRTCManager()
+
+    public var obsFeedURL: String { cameraMic.mjpegServer.feedURLString }
+    public var isOBSInstalled: Bool { FileManager.default.fileExists(atPath: "/Applications/OBS.app") }
     @Published public var lastFeedback: String?
     @Published public var remoteFilePath: String = ""
     @Published public var remoteFileEntries: [RemoteFileEntry] = []
@@ -839,6 +848,58 @@ public final class AppViewModel: ObservableObject {
             remoteCameraTrack = nil
             isCameraMicMuted = false
             cameraMicStatus = "Idle"
+        }
+    }
+
+    public func refreshVirtualMicStatus() {
+        virtualMicName = VirtualMicRouter.virtualMicDeviceName()
+    }
+
+    public func installVirtualMicDriver() {
+        guard !isInstallingVirtualMic else { return }
+        isInstallingVirtualMic = true
+        lastFeedback = "Installing BeamLink Phone Mic..."
+        Task {
+            let result = await VirtualMicRouter.installDriverFromBundle()
+            isInstallingVirtualMic = false
+            virtualMicName = VirtualMicRouter.virtualMicDeviceName()
+            switch result {
+            case .success(let msg):
+                lastFeedback = msg
+            case .failure(let err):
+                lastFeedback = err.localizedDescription
+            }
+        }
+    }
+
+    public func uninstallVirtualMicDriver() {
+        guard !isInstallingVirtualMic else { return }
+        isInstallingVirtualMic = true
+        Task {
+            let result = await VirtualMicRouter.uninstallDriver()
+            isInstallingVirtualMic = false
+            virtualMicName = VirtualMicRouter.virtualMicDeviceName()
+            switch result {
+            case .success(let msg):
+                lastFeedback = msg
+            case .failure(let err):
+                lastFeedback = err.localizedDescription
+            }
+        }
+    }
+
+    public func copyObsFeedURL() {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(obsFeedURL, forType: .string)
+        lastFeedback = "Copied OBS Browser Source URL: \(obsFeedURL)"
+    }
+
+    public func openOrDownloadOBS() {
+        if isOBSInstalled {
+            NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications/OBS.app"))
+        } else if let url = URL(string: "https://obsproject.com/download") {
+            NSWorkspace.shared.open(url)
         }
     }
 

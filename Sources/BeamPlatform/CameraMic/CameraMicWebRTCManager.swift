@@ -377,6 +377,7 @@ extension CameraMicWebRTCManager: RTCPeerConnectionDelegate {
 
     public func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {
         if dataChannel.label == Self.micPcmChannelLabel {
+            Self.logger.info("Opened beamlink-mic-pcm data channel (isUsingVirtualMic=\(self.isUsingVirtualMic))")
             dataChannel.delegate = self
             micDataChannel = dataChannel
             // Prefer the raw 48kHz Int16 PCM channel; silence WebRTC's duplicate track.

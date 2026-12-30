@@ -19,6 +19,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     private let panel: FloatingGlassPanel
     private let hostingView: NSHostingView<MenuBarPopoverView>
 
+    private let permissionGuideWindowController = PermissionGuideWindowController()
     private var settingsWindow: NSWindow?
     private var screenShareWindow: NSWindow?
     private var cameraPopoutWindow: NSWindow?
@@ -46,6 +47,9 @@ final class StatusBarController: NSObject, NSWindowDelegate {
 
         configurePanel()
         configureStatusItem()
+        viewModel.onShowPermissionGuide = { [weak self] kind in
+            self?.permissionGuideWindowController.show(kind)
+        }
         bindViewModel()
         embeddedClipStatusController = EmbeddedClipStatusController(viewModel: viewModel)
     }

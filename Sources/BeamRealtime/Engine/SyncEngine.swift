@@ -23,6 +23,11 @@ public enum SyncEvent: Sendable {
     case smsReceived(from: String, payload: SmsReceivedPayload)
     case smsSendRequested(from: String, payload: SmsSendPayload)
     case smsSendResultReceived(from: String, payload: SmsSendResultPayload)
+    case mediaStreamRequested(from: String, payload: MediaStreamRequestPayload)
+    case mediaStreamStopped(from: String, payload: MediaStreamStopPayload)
+    case mediaOfferReceived(from: String, payload: MediaOfferPayload)
+    case mediaAnswerReceived(from: String, payload: MediaAnswerPayload)
+    case mediaIceReceived(from: String, payload: MediaIcePayload)
     case transferStarted(TransferRecord)
     case transferProgress(id: String, bytes: Int64, total: Int64)
     case transferCompleted(CompletedIncomingTransfer, from: String)
@@ -201,6 +206,26 @@ public actor SyncEngine {
 
     public func sendSms(to: String, body: String, requestId: String = UUID().uuidString.lowercased()) async {
         try? await sendControl(.smsSend(SmsSendPayload(to: to, body: body, requestId: requestId)))
+    }
+
+    public func sendMediaStreamRequest(mode: String = "both", facing: String = "back") async {
+        try? await sendControl(.mediaStreamRequest(MediaStreamRequestPayload(mode: mode, facing: facing)))
+    }
+
+    public func sendMediaStreamStop(_ payload: MediaStreamStopPayload) async {
+        try? await sendControl(.mediaStreamStop(payload))
+    }
+
+    public func sendMediaOffer(_ payload: MediaOfferPayload) async {
+        try? await sendControl(.mediaOffer(payload))
+    }
+
+    public func sendMediaAnswer(_ payload: MediaAnswerPayload) async {
+        try? await sendControl(.mediaAnswer(payload))
+    }
+
+    public func sendMediaIce(_ payload: MediaIcePayload) async {
+        try? await sendControl(.mediaIce(payload))
     }
 
     public func sendClipboardText(_ text: String, forceNotify: Bool = false) async {
@@ -541,6 +566,16 @@ public actor SyncEngine {
             continuation.yield(.smsSendRequested(from: senderName, payload: payload))
         case .smsSendResult(let payload):
             continuation.yield(.smsSendResultReceived(from: senderName, payload: payload))
+        case .mediaStreamRequest(let payload):
+            continuation.yield(.mediaStreamRequested(from: senderName, payload: payload))
+        case .mediaStreamStop(let payload):
+            continuation.yield(.mediaStreamStopped(from: senderName, payload: payload))
+        case .mediaOffer(let payload):
+            continuation.yield(.mediaOfferReceived(from: senderName, payload: payload))
+        case .mediaAnswer(let payload):
+            continuation.yield(.mediaAnswerReceived(from: senderName, payload: payload))
+        case .mediaIce(let payload):
+            continuation.yield(.mediaIceReceived(from: senderName, payload: payload))
         case .transferInit(let initPayload):
             do {
                 _ = try await receiver.beginTransfer(initPayload, maxBytes: preferences.maxTransferBytes)

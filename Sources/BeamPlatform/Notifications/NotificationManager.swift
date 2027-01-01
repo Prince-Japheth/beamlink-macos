@@ -19,6 +19,9 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
     public static let smsReplyActionId = "SMS_REPLY"
     public static let codeCategoryId = "BEAMLINK_CODE"
     public static let copyCodeActionId = "COPY_CODE"
+    public static let stuckLinkNotificationId = "beamlink-stuck-link"
+    public static let stuckLinkCategoryId = "BEAMLINK_STUCK_LINK"
+    public static let restartWiFiActionId = "RESTART_WIFI"
 
     private let isAppBundle: Bool
     private var ringTimer: Timer?
@@ -30,6 +33,7 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
     public var onCallActionRequested: (@Sendable (String) -> Void)?
     public var onSmsReplyRequested: (@Sendable (String, String) -> Void)?
     public var onCopyCodeRequested: (@Sendable (String) -> Void)?
+    public var onRestartWiFiRequested: (@Sendable () -> Void)?
 
     public override init() {
         self.isAppBundle = Bundle.main.bundleURL.pathExtension.lowercased() == "app"
@@ -162,7 +166,15 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
             intentIdentifiers: [],
             options: []
         )
-        center.setNotificationCategories([pingCategory, mirrorCategory, callCategory, smsCategory, codeCategory])
+        let stuckLinkCategory = UNNotificationCategory(
+            identifier: Self.stuckLinkCategoryId,
+            actions: [
+                UNNotificationAction(identifier: Self.restartWiFiActionId, title: "Restart Wi-Fi", options: [])
+            ],
+            intentIdentifiers: [],
+            options: []
+        )
+        center.setNotificationCategories([pingCategory, mirrorCategory, callCategory, smsCategory, codeCategory, stuckLinkCategory])
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
@@ -216,6 +228,8 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
             if let code = req.content.userInfo["code"] as? String {
                 onCopyCodeRequested?(code)
             }
+        } else if response.actionIdentifier == Self.restartWiFiActionId {
+            onRestartWiFiRequested?()
         } else if response.actionIdentifier == Self.mirrorDismissActionId {
             // User dismissed the mirrored alert — no action needed.
         } else if req.content.userInfo["isMirrored"] as? Bool == true ||
@@ -307,6 +321,24 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
             trigger: nil
         )
         UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
+    }
+
+    public func showStuckLinkNotification(body: String) {
+        guard isAppBundle else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Wi-Fi Link to Phone Is Stuck"
+        content.body = body
+        content.categoryIdentifier = Self.stuckLinkCategoryId
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: Self.stuckLinkNotificationId, content: content, trigger: nil),
+            withCompletionHandler: nil
+        )
+    }
+
+    public func clearStuckLinkNotification() {
+        guard isAppBundle else { return }
+        UNUserNotificationCenter.current()
+            .removeDeliveredNotifications(withIdentifiers: [Self.stuckLinkNotificationId])
     }
 
     public func notify(title: String, body: String, sound: Bool = false, iconPngData: Data? = nil) {

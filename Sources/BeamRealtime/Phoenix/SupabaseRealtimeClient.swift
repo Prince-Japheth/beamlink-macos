@@ -26,6 +26,7 @@ public actor SupabaseRealtimeClient {
     private var refCounter: Int = 0
     private var shouldRun = false
     private var isJoined = false
+    private var isHeartbeatPending = false
     private var reconnectAttempt = 0
     private var presenceKeys: Set<String> = []
 
@@ -110,6 +111,7 @@ public actor SupabaseRealtimeClient {
         receiveTask?.cancel()
         webSocketTask?.cancel(with: .goingAway, reason: nil)
         isJoined = false
+        isHeartbeatPending = false
 
         guard shouldRun,
               let config,
@@ -151,6 +153,11 @@ public actor SupabaseRealtimeClient {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: ProtocolConstants.heartbeatIntervalSeconds * 1_000_000_000)
                 guard !Task.isCancelled, let self else { return }
+                // A dead network doesn't fail sends for over a minute; a missing reply shows it sooner.
+                guard await self.beginHeartbeat() else {
+                    await self.handleSocketFailure("No response from relay")
+                    return
+                }
                 let ref = await self.nextRef()
                 if let text = try? PhoenixFrame.heartbeat(ref: ref).encodeToString() {
                     do {
@@ -162,6 +169,13 @@ public actor SupabaseRealtimeClient {
                 }
             }
         }
+    }
+
+    /// Returns false if the previous heartbeat was never answered.
+    private func beginHeartbeat() -> Bool {
+        guard !isHeartbeatPending else { return false }
+        isHeartbeatPending = true
+        return true
     }
 
     private func receiveLoop(task: URLSessionWebSocketTask) async {
@@ -191,6 +205,7 @@ public actor SupabaseRealtimeClient {
         guard let frame = PhoenixFrame.decode(from: text) else { return }
         switch frame.event {
         case "phx_reply":
+            if frame.topic == "phoenix" { isHeartbeatPending = false }
             if let status = frame.payload["status"] as? String {
                 if frame.topic.hasPrefix("realtime:") && status == "ok" && !isJoined {
                     isJoined = true

@@ -11,6 +11,8 @@ public enum SyncEvent: Sendable {
     case connectionState(ConnectionState, detail: String?)
     case peerUpdated(PairedDevice)
     case peersOffline
+    /// The phone is on this network but its Wi-Fi replies aren't arriving.
+    case localLinkStuck(Bool)
     case pingReceived(from: String, message: String)
     case pongReceived(from: String, message: String)
     case clipboardTextReceived(from: String, text: String, hash: String, forceNotify: Bool)
@@ -64,6 +66,7 @@ public actor SyncEngine {
     private var isCloudJoined = false
     private var isLanConnected = false
     private var lastHeardFromPeer: Date?
+    private var isLocalLinkStuck = false
     private var helloWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
     private var lastCloudState: ConnectionState = .unconfigured
 
@@ -216,6 +219,12 @@ public actor SyncEngine {
     }
 
     private func runWatchdogTick() async {
+        // With the relay up the phone is still usable, so only report it when nothing works.
+        let stuck = !isCloudJoined && localLan.isPeerStuck(for: 12)
+        if stuck != isLocalLinkStuck {
+            isLocalLinkStuck = stuck
+            continuation.yield(.localLinkStuck(stuck))
+        }
         let (acks, timedOut) = await receiver.pollStalledSessions()
         for ack in acks {
             try? await sendControl(.transferAck(ack))

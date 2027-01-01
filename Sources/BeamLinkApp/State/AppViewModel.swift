@@ -14,6 +14,8 @@ public final class AppViewModel: ObservableObject {
     @Published public var connectionState: ConnectionState = .unconfigured
     @Published public var statusDetail: String?
     @Published public var peers: [PairedDevice] = []
+    @Published public var isLocalLinkStuck = false
+    @Published public var isRestartingWiFi = false
     @Published public var activeTransfers: [TransferRecord] = []
     @Published public var recentTransfers: [TransferRecord] = []
     @Published public var pairingCode: String = ""
@@ -164,6 +166,9 @@ public final class AppViewModel: ObservableObject {
                 self?.lastFeedback = "Code copied."
             }
         }
+        notifications.onRestartWiFiRequested = { [weak self] in
+            Task { @MainActor [weak self] in self?.restartWiFi() }
+        }
         notifications.requestAuthorizationIfPossible()
         wireScreenShareCallbacks()
         clipboardMonitor.start()
@@ -308,7 +313,26 @@ public final class AppViewModel: ObservableObject {
         return true
     }
 
+    public static let stuckLinkMessage = "Your phone is on this network, but its replies aren't getting through. Restarting this Mac's Wi-Fi usually fixes it."
+
+    public func restartWiFi() {
+        guard !isRestartingWiFi else { return }
+        isRestartingWiFi = true
+        lastFeedback = "Restarting Wi-Fi..."
+        notifications.clearStuckLinkNotification()
+        Task {
+            do {
+                try await WiFiRestarter.restart()
+                lastFeedback = "Wi-Fi restarted. Reconnecting to your phone..."
+            } catch {
+                lastFeedback = "Couldn't restart Wi-Fi: \(error.localizedDescription) Turn it off and on from the menu bar."
+            }
+            isRestartingWiFi = false
+        }
+    }
+
     private var phoneOfflineMessage: String {
+        if isLocalLinkStuck { return Self.stuckLinkMessage }
         switch connectionState {
         case .unconfigured, .unpaired:
             return "No phone is paired. Open Pairing & Settings to pair one."
@@ -1167,6 +1191,13 @@ public final class AppViewModel: ObservableObject {
                 peers[idx] = peer
             } else {
                 peers.append(peer)
+            }
+        case .localLinkStuck(let stuck):
+            isLocalLinkStuck = stuck
+            if stuck {
+                notifications.showStuckLinkNotification(body: Self.stuckLinkMessage)
+            } else {
+                notifications.clearStuckLinkNotification()
             }
         case .peersOffline:
             peers.removeAll()

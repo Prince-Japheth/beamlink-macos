@@ -47,7 +47,7 @@ public struct MenuBarPopoverView: View {
     }
 
     private var layoutTrigger: String {
-        "\(viewModel.activeTransfers.count)-\(viewModel.recentTransfers.count)-\(viewModel.isRinging)-\(viewModel.activeCall?.state ?? "none")-\(viewModel.lastFeedback ?? "")-\(viewModel.peers.count)-\(viewModel.screenShareRole)-\(glassStyle.rawValue)-\(useModularGlass)"
+        "\(viewModel.activeTransfers.count)-\(viewModel.recentTransfers.count)-\(viewModel.isRinging)-\(viewModel.isLocalLinkStuck)-\(viewModel.activeCall?.state ?? "none")-\(viewModel.lastFeedback ?? "")-\(viewModel.peers.count)-\(viewModel.screenShareRole)-\(glassStyle.rawValue)-\(useModularGlass)"
     }
 
     public var body: some View {
@@ -499,7 +499,16 @@ public struct MenuBarPopoverView: View {
             Text("Paired Devices")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-            if viewModel.peers.isEmpty {
+            if viewModel.isLocalLinkStuck {
+                Text(AppViewModel.stuckLinkMessage)
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(viewModel.isRestartingWiFi ? "Restarting Wi-Fi..." : "Restart Wi-Fi") {
+                    viewModel.restartWiFi()
+                }
+                .controlSize(.small)
+                .disabled(viewModel.isRestartingWiFi)
+            } else if viewModel.peers.isEmpty {
                 Text("No devices online yet. Open Pairing & Settings to scan the QR code from your Android phone.")
                     .font(.caption)
                     .foregroundStyle(.secondary)

@@ -37,6 +37,7 @@ public final class LocalLanTransport: @unchecked Sendable {
     private var activeClientSocket: Int32 = -1
     private var activeRemoteId: String?
     private var isDialing = false
+    private var beaconWatch = BeaconWatch()
     private var beaconTimer: DispatchSourceTimer?
 
     private let continuation: AsyncStream<LocalLanEvent>.Continuation
@@ -51,6 +52,11 @@ public final class LocalLanTransport: @unchecked Sendable {
 
     public var isConnected: Bool {
         stateQueue.sync { activeClientSocket >= 0 }
+    }
+
+    /// True when the phone's broadcasts keep arriving but no connection to it works.
+    func isPeerStuck(for duration: TimeInterval) -> Bool {
+        stateQueue.sync { activeClientSocket < 0 && beaconWatch.isPeerStuck(for: duration) }
     }
 
     var listeningPort: UInt16 {
@@ -288,6 +294,7 @@ public final class LocalLanTransport: @unchecked Sendable {
             }
             let shouldDial: Bool = stateQueue.sync {
                 guard running, beacon.t == channelTopic else { return false }
+                beaconWatch.heardBeacon(linked: activeClientSocket >= 0)
                 // Deterministic tie-breaker so only one side dials (prevents simultaneous connect/clobber race).
                 guard deviceId < beacon.sid else { return false }
                 if activeClientSocket >= 0 || isDialing { return false }
@@ -340,6 +347,7 @@ public final class LocalLanTransport: @unchecked Sendable {
             }
             activeClientSocket = fd
             activeRemoteId = remoteId
+            beaconWatch.linkEstablished()
         }
         continuation.yield(.peerConnected(remoteId: remoteId))
         ioQueue.async { [weak self] in

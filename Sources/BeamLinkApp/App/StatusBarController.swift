@@ -154,6 +154,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     }
 
     func openPanel() {
+        viewModel.refreshPhoneStatus()
         resizePanelToFit(anchorToStatusButton: true)
         panel.orderFrontRegardless()
         panel.makeKey()

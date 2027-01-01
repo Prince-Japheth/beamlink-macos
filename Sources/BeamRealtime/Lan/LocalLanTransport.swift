@@ -53,6 +53,19 @@ public final class LocalLanTransport: @unchecked Sendable {
         stateQueue.sync { activeClientSocket >= 0 }
     }
 
+    var listeningPort: UInt16 {
+        stateQueue.sync { tcpPort }
+    }
+
+    /// Hangs up a link whose peer stopped answering (e.g. it left the Wi-Fi without
+    /// closing the socket) so traffic can fall back to the relay. The read loop then
+    /// closes the socket and reports the disconnect.
+    func dropConnection() {
+        stateQueue.sync {
+            if activeClientSocket >= 0 { shutdown(activeClientSocket, SHUT_RDWR) }
+        }
+    }
+
     public func start(channelTopic: String) {
         stateQueue.sync {
             if running && self.channelTopic == channelTopic { return }

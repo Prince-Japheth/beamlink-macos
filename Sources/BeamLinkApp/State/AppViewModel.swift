@@ -83,6 +83,8 @@ public final class AppViewModel: ObservableObject {
     private var masterSecret: Data?
     private var supabaseConfig: SupabaseConfig?
     private var eventTask: Task<Void, Never>?
+    private var lastOfflineAlertAt: Date?
+    private var lastRemoteCommandCheckAt: Date?
     private var lastNotifiedProgress: [String: (time: Date, pct: Int)] = [:]
 
     private static let maxHistoryCount = 15
@@ -277,8 +279,63 @@ public final class AppViewModel: ObservableObject {
         lastFeedback = "Pairing code copied."
     }
 
-    public func sendPing() {
+    // MARK: - Phone availability
+
+    private static let checkingPhoneMessage = "Checking that your phone is online..."
+
+    /// Runs `action` only if the phone actually answers; otherwise says why not.
+    private func withPhone(
+        onOffline: (@MainActor (String) -> Void)? = nil,
+        _ action: @escaping @MainActor () async -> Void
+    ) {
         Task {
+            guard await ensurePhoneReachable() else {
+                onOffline?(phoneOfflineMessage)
+                return
+            }
+            await action()
+        }
+    }
+
+    private func ensurePhoneReachable() async -> Bool {
+        if await engine.heardFromPeer(within: 5) { return true }
+        lastFeedback = Self.checkingPhoneMessage
+        guard await engine.checkPeerReachable() else {
+            reportPhoneOffline()
+            return false
+        }
+        if lastFeedback == Self.checkingPhoneMessage { lastFeedback = nil }
+        return true
+    }
+
+    private var phoneOfflineMessage: String {
+        switch connectionState {
+        case .unconfigured, .unpaired:
+            return "No phone is paired. Open Pairing & Settings to pair one."
+        case .connected, .local:
+            return "Your phone is offline. Open BeamLink on it, then connect it to the internet or to the same Wi-Fi as this Mac."
+        default:
+            return "This Mac isn't connected. Check its internet, or join the same Wi-Fi as your phone."
+        }
+    }
+
+    private func reportPhoneOffline() {
+        let message = phoneOfflineMessage
+        lastFeedback = message
+        // The panel may be closed (Finder, notifications, shortcuts), so also alert.
+        // Limited so a burst of remote-control taps doesn't stack notifications.
+        if let last = lastOfflineAlertAt, Date().timeIntervalSince(last) < 5 { return }
+        lastOfflineAlertAt = Date()
+        notifications.notify(title: "Phone Not Connected", body: message)
+    }
+
+    /// Refreshes the device list, e.g. when the panel opens.
+    public func refreshPhoneStatus() {
+        Task { _ = await engine.checkPeerReachable() }
+    }
+
+    public func sendPing() {
+        withPhone { [self] in
             await engine.sendPing(message: "Ping from \(deviceName)")
             lastFeedback = "Ping sent."
         }
@@ -291,7 +348,7 @@ public final class AppViewModel: ObservableObject {
         } else if action == "answer" {
             notifications.clearIncomingCallNotification()
         }
-        Task {
+        withPhone { [self] in
             await engine.sendCallAction(action, number: number)
             switch action {
             case "dial": lastFeedback = "Calling \(number ?? "") on Android..."
@@ -307,32 +364,34 @@ public final class AppViewModel: ObservableObject {
         let trimmedTo = to.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTo.isEmpty, !trimmedBody.isEmpty else { return }
-        lastFeedback = "Sending SMS to \(trimmedTo)..."
-        Task {
+        withPhone { [self] in
+            lastFeedback = "Sending SMS to \(trimmedTo)..."
             await engine.sendSms(to: trimmedTo, body: trimmedBody)
         }
     }
 
     public func sendClipboardNow() {
-        guard let snapshot = clipboardMonitor.captureCurrentSnapshot(respectAutoSyncFlags: false) else {
-            lastFeedback = "Clipboard is empty or contains protected content."
-            return
+        withPhone { [self] in
+            guard let snapshot = clipboardMonitor.captureCurrentSnapshot(respectAutoSyncFlags: false) else {
+                lastFeedback = "Clipboard is empty or contains protected content."
+                return
+            }
+            await sendSnapshot(snapshot, forceNotify: true)
         }
-        Task { await sendSnapshot(snapshot, forceNotify: true) }
     }
 
     public func requestPhoneClipboard() {
-        guard !peers.isEmpty else {
-            lastFeedback = "Connect your Android device first."
-            return
-        }
-        Task {
+        withPhone { [self] in
             await engine.sendClipboardRequest()
             lastFeedback = "Requested latest clipboard from Android..."
         }
     }
 
     public func pickAndSendFile() {
+        withPhone { [self] in presentFilePicker() }
+    }
+
+    private func presentFilePicker() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
@@ -352,7 +411,14 @@ public final class AppViewModel: ObservableObject {
             lastFeedback = "No sendable files selected."
             return
         }
+        withPhone { [self] in
+            let lan = await engine.isLanAvailable
+            let cloud = await engine.isCloudAvailable
+            confirmAndSend(files, lanAvailable: lan, cloudAvailable: cloud)
+        }
+    }
 
+    private func confirmAndSend(_ files: [URL], lanAvailable: Bool, cloudAvailable: Bool) {
         let totalBytes = files.reduce(Int64(0)) { sum, url in
             let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
             return sum + size
@@ -360,6 +426,13 @@ public final class AppViewModel: ObservableObject {
         let hasLargeFile = files.contains { url in
             let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
             return size >= ProtocolConstants.localOnlyThresholdBytes
+        }
+
+        if hasLargeFile && !lanAvailable {
+            let message = "Files 20 MB or larger need both devices on the same Wi-Fi or hotspot, and your phone isn't on this one."
+            lastFeedback = message
+            notifications.notify(title: "Can't Send File", body: message)
+            return
         }
 
         NSApp.activate(ignoringOtherApps: true)
@@ -371,15 +444,17 @@ public final class AppViewModel: ObservableObject {
             : "Send \(files.count) files (\(formatBytes(totalBytes)))"
         alert.informativeText = hasLargeFile
             ? "Files 20 MB or larger must be sent Offline over local Wi-Fi/hotspot."
+            : !lanAvailable ? "Your phone isn't on the same Wi-Fi, so this will be sent online."
+            : !cloudAvailable ? "The online relay isn't connected, so this will be sent over local Wi-Fi."
             : "Choose how you want to send this to your Android phone."
 
         let offlineBtn = alert.addButton(withTitle: "Offline (Local LAN)")
         let onlineBtn = alert.addButton(withTitle: "Online (Relay)")
         alert.addButton(withTitle: "Cancel")
-        if hasLargeFile {
-            onlineBtn.isEnabled = false
-        }
-        offlineBtn.keyEquivalent = "\r"
+        onlineBtn.isEnabled = cloudAvailable && !hasLargeFile
+        offlineBtn.isEnabled = lanAvailable
+        offlineBtn.keyEquivalent = lanAvailable ? "\r" : ""
+        if !lanAvailable { onlineBtn.keyEquivalent = "\r" }
 
         let response = alert.runModal()
         let route: TransferRoute
@@ -393,6 +468,19 @@ public final class AppViewModel: ObservableObject {
             return
         }
 
+        Task {
+            // Answering over Wi-Fi doesn't mean the phone has internet for the relay.
+            if route == .cloudOnly && lanAvailable, await !engine.probePeer(route: .cloudOnly) {
+                let message = "Your phone isn't reachable online. Send it Offline (Local LAN) instead."
+                lastFeedback = message
+                notifications.notify(title: "Can't Send Online", body: message)
+                return
+            }
+            startSending(files, route: route)
+        }
+    }
+
+    private func startSending(_ files: [URL], route: TransferRoute) {
         let modeLabel = route == .localOnly ? "offline" : "online"
         lastFeedback = files.count == 1
             ? "Sending \(files[0].lastPathComponent) (\(modeLabel))..."
@@ -418,7 +506,7 @@ public final class AppViewModel: ObservableObject {
 
     public func sendText(_ text: String) {
         guard !text.isEmpty else { return }
-        Task {
+        withPhone { [self] in
             await engine.sendClipboardText(text, forceNotify: true)
             lastFeedback = "Sent text to Android."
         }
@@ -492,6 +580,11 @@ public final class AppViewModel: ObservableObject {
                 lastFeedback = "Sent clipboard text."
             }
         case .imageFile(let url, let mime, let name, _):
+            // Background sync: skip quietly instead of starting a doomed transfer.
+            if !forceNotify, await !engine.checkPeerReachable() {
+                try? FileManager.default.removeItem(at: url)
+                return
+            }
             do {
                 try await engine.sendFile(
                     fileURL: url,
@@ -506,6 +599,7 @@ public final class AppViewModel: ObservableObject {
                 lastFeedback = "Image send failed: \(error.localizedDescription)"
             }
         case .fileURL(let url, let mime, let name, _, _):
+            if !forceNotify, await !engine.checkPeerReachable() { return }
             do {
                 try await engine.sendFile(
                     fileURL: url,
@@ -540,6 +634,10 @@ public final class AppViewModel: ObservableObject {
 
     public func startVoiceTalk() {
         guard !isVoiceRecording else { return }
+        guard !peers.isEmpty else {
+            withPhone { [self] in lastFeedback = "Phone connected. Hold to talk." }
+            return
+        }
         voiceTalk.onAutoStop = { [weak self] url in
             Task { @MainActor [weak self] in
                 self?.finishVoiceTalk(url: url)
@@ -561,6 +659,16 @@ public final class AppViewModel: ObservableObject {
         RunLoop.main.add(timer, forMode: .common)
         voiceTimer = timer
         lastFeedback = "Recording voice… release to send"
+        // Record straight away, but stop as soon as we learn nobody will receive it.
+        Task {
+            guard await !engine.checkPeerReachable(), isVoiceRecording else { return }
+            if let url = voiceTalk.stopRecording() { try? FileManager.default.removeItem(at: url) }
+            voiceTimer?.invalidate()
+            voiceTimer = nil
+            isVoiceRecording = false
+            voiceElapsedSeconds = 0
+            reportPhoneOffline()
+        }
     }
 
     public func stopAndSendVoiceTalk() {
@@ -578,9 +686,8 @@ public final class AppViewModel: ObservableObject {
             lastFeedback = "Hold longer to send a voice message."
             return
         }
-        lastFeedback = "Sending voice message…"
-        Task { [weak self] in
-            guard let self else { return }
+        withPhone(onOffline: { _ in try? FileManager.default.removeItem(at: url) }) { [self] in
+            lastFeedback = "Sending voice message…"
             do {
                 try await self.engine.sendFile(
                     fileURL: url,
@@ -606,8 +713,11 @@ public final class AppViewModel: ObservableObject {
         isLoadingRemoteFiles = true
         remoteFileError = nil
         remoteFilePath = path
-        Task { [weak self] in
-            await self?.engine.sendFileListRequest(path: path)
+        withPhone(onOffline: { [self] message in
+            isLoadingRemoteFiles = false
+            remoteFileError = message
+        }) { [self] in
+            await engine.sendFileListRequest(path: path)
         }
     }
 
@@ -630,9 +740,9 @@ public final class AppViewModel: ObservableObject {
     }
 
     public func downloadRemoteFile(_ entry: RemoteFileEntry) {
-        lastFeedback = "Requesting \(entry.name)..."
-        Task { [weak self] in
-            await self?.engine.sendFileDownloadRequest(path: entry.path)
+        withPhone(onOffline: { [self] in remoteFileError = $0 }) { [self] in
+            lastFeedback = "Requesting \(entry.name)..."
+            await engine.sendFileDownloadRequest(path: entry.path)
         }
     }
 
@@ -844,14 +954,14 @@ public final class AppViewModel: ObservableObject {
     }
 
     public func requestPhoneCameraMic(mode: String = "both", facing: String = "back") {
-        cameraMicStatus = "Requesting phone \(mode)..."
-        Task {
+        withPhone(onOffline: { [self] in cameraMicStatus = $0 }) { [self] in
+            cameraMicStatus = "Requesting phone \(mode)..."
             await engine.sendMediaStreamRequest(mode: mode, facing: facing)
         }
     }
 
     public func startMacCameraMic(mode: String = "both") {
-        Task {
+        withPhone(onOffline: { [self] in cameraMicStatus = $0 }) { [self] in
             await cameraMic.startStreaming(mode: mode, iceConfig: currentIceConfig())
         }
     }
@@ -952,10 +1062,10 @@ public final class AppViewModel: ObservableObject {
     }
 
     public func startScreenShare(withAudio: Bool = true) {
-        guard !peers.isEmpty else {
-            lastFeedback = "Connect your Android device first to share screen."
-            return
-        }
+        withPhone { [self] in beginScreenShare(withAudio: withAudio) }
+    }
+
+    private func beginScreenShare(withAudio: Bool) {
         guard CGPreflightScreenCaptureAccess() else {
             Self.logger.warning("Screen Recording permission not granted for com.beamlink.macos; prompting and opening System Settings.")
             _ = CGRequestScreenCaptureAccess()
@@ -1005,11 +1115,7 @@ public final class AppViewModel: ObservableObject {
     }
 
     public func requestAndroidScreenShare() {
-        guard !peers.isEmpty else {
-            lastFeedback = "Connect your Android device first."
-            return
-        }
-        Task {
+        withPhone { [self] in
             await engine.sendScreenShareRequest(ScreenShareRequestPayload(withAudio: true))
             lastFeedback = "Requested Android screen share..."
         }
@@ -1021,8 +1127,16 @@ public final class AppViewModel: ObservableObject {
 
     /// Sends a mouse/keyboard/media/nav command to Android over encrypted LAN/relay (no screen share required).
     public func sendRemoteCommand(_ event: RemoteControlEvent) {
+        guard !peers.isEmpty else {
+            reportPhoneOffline()
+            return
+        }
+        Task { await engine.sendRemoteControl(event) }
+        // Pointer moves are too frequent to wait on, so check alongside them.
+        if let last = lastRemoteCommandCheckAt, Date().timeIntervalSince(last) < 5 { return }
+        lastRemoteCommandCheckAt = Date()
         Task {
-            await engine.sendRemoteControl(event)
+            if await !engine.checkPeerReachable() { reportPhoneOffline() }
         }
     }
 
@@ -1054,6 +1168,10 @@ public final class AppViewModel: ObservableObject {
             } else {
                 peers.append(peer)
             }
+        case .peersOffline:
+            peers.removeAll()
+            activeCall = nil
+            notifications.clearIncomingCallNotification()
         case .pingReceived(let from, let message):
             isRinging = true
             notifications.startRinging()

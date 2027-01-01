@@ -10,6 +10,7 @@ public enum TransferRoute: Sendable, Equatable {
 public enum SyncEvent: Sendable {
     case connectionState(ConnectionState, detail: String?)
     case peerUpdated(PairedDevice)
+    case peersOffline
     case pingReceived(from: String, message: String)
     case pongReceived(from: String, message: String)
     case clipboardTextReceived(from: String, text: String, hash: String, forceNotify: Bool)
@@ -62,6 +63,8 @@ public actor SyncEngine {
     private var isSendingFile = false
     private var isCloudJoined = false
     private var isLanConnected = false
+    private var lastHeardFromPeer: Date?
+    private var helloWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
     private var lastCloudState: ConnectionState = .unconfigured
 
     private nonisolated let continuation: AsyncStream<SyncEvent>.Continuation
@@ -97,6 +100,7 @@ public actor SyncEngine {
         self.derivedKeys = keys
         await replayGuard.reset()
         peers.removeAll()
+        lastHeardFromPeer = nil
         isCloudJoined = false
         lastCloudState = .connecting
         emitEffectiveConnectionState(detail: nil)
@@ -142,7 +146,73 @@ public actor SyncEngine {
         await client.stop()
         derivedKeys = nil
         peers.removeAll()
+        lastHeardFromPeer = nil
         continuation.yield(.connectionState(.unpaired, detail: nil))
+    }
+
+    // MARK: - Peer reachability
+
+    public var isCloudAvailable: Bool { isCloudJoined }
+
+    /// Internal: lets tests connect a simulated phone.
+    var lanPort: UInt16 { localLan.listeningPort }
+
+    public func heardFromPeer(within seconds: TimeInterval) -> Bool {
+        lastHeardFromPeer.map { Date().timeIntervalSince($0) < seconds } ?? false
+    }
+
+    /// Finds out whether the other device is really there by asking it to answer a
+    /// `hello`. An open socket or relay channel only proves this side is connected.
+    /// Reports `.peersOffline` when nothing answers.
+    public func checkPeerReachable(maxAge: TimeInterval = 5, timeout: TimeInterval = 3) async -> Bool {
+        if heardFromPeer(within: maxAge) { return true }
+        if localLan.isConnected {
+            if await probePeer(route: .localOnly, timeout: timeout) { return true }
+            localLan.dropConnection()
+        }
+        if await probePeer(route: .cloudOnly, timeout: timeout) { return true }
+        // Something else may have arrived while the last probe was timing out.
+        if heardFromPeer(within: timeout) { return true }
+        lastHeardFromPeer = nil
+        for id in peers.keys { peers[id]?.isOnline = false }
+        continuation.yield(.peersOffline)
+        return false
+    }
+
+    /// Sends a `hello` over one specific route and waits for the answer.
+    public func probePeer(route: TransferRoute, timeout: TimeInterval = 3) async -> Bool {
+        let id = UUID()
+        return await withCheckedContinuation { waiter in
+            helloWaiters[id] = waiter
+            Task {
+                do {
+                    try await sendControl(.hello(HelloPayload(
+                        deviceName: deviceName,
+                        platform: "macos",
+                        replyExpected: true
+                    )), route: route)
+                    try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                } catch {}
+                helloWaiters.removeValue(forKey: id)?.resume(returning: false)
+            }
+        }
+    }
+
+    /// Re-checks known peers after a link change. Runs in its own task because the
+    /// answer arrives through the same event loops that call this.
+    private func verifyPeersAfterLinkChange() {
+        lastHeardFromPeer = nil
+        guard peers.values.contains(where: \.isOnline) else { return }
+        Task { _ = await checkPeerReachable() }
+    }
+
+    private func notePeerActivity(senderId: String) {
+        lastHeardFromPeer = Date()
+        if var peer = peers[senderId], !peer.isOnline {
+            peer.isOnline = true
+            peers[senderId] = peer
+            continuation.yield(.peerUpdated(peer))
+        }
     }
 
     private func runWatchdogTick() async {
@@ -450,6 +520,7 @@ public actor SyncEngine {
         case .peerDisconnected:
             isLanConnected = localLan.isConnected
             emitEffectiveConnectionState(detail: nil)
+            verifyPeersAfterLinkChange()
         case .frame(let eventName, let payloadJSON):
             if eventName == ProtocolConstants.eventMessage {
                 await handleEnvelopeData(payloadJSON)
@@ -477,6 +548,7 @@ public actor SyncEngine {
             isCloudJoined = false
             lastCloudState = .reconnecting
             emitEffectiveConnectionState(detail: reason)
+            verifyPeersAfterLinkChange()
         case .error(let msg):
             continuation.yield(.statusError(msg))
         case .presenceChanged(let onlineKeys):
@@ -512,6 +584,7 @@ public actor SyncEngine {
               let message = try? ControlMessage.decode(from: plaintext) else {
             return
         }
+        notePeerActivity(senderId: envelope.sid)
         let senderName = peers[envelope.sid]?.name ?? "Android Device"
 
         switch message {
@@ -527,6 +600,9 @@ public actor SyncEngine {
             )
             peers[envelope.sid] = peer
             continuation.yield(.peerUpdated(peer))
+            let waiters = helloWaiters
+            helloWaiters.removeAll()
+            waiters.values.forEach { $0.resume(returning: true) }
             if hello.replyExpected {
                 try? await sendControl(.hello(HelloPayload(
                     deviceName: deviceName,
@@ -643,6 +719,7 @@ public actor SyncEngine {
         guard let rawBytes = try? EnvelopeCipher.openChunk(frame, keys: keys) else {
             return
         }
+        notePeerActivity(senderId: frame.sid)
         let senderName = peers[frame.sid]?.name ?? "Android Device"
         let destDir = URL(fileURLWithPath: preferences.downloadsFolderPath, isDirectory: true)
         do {

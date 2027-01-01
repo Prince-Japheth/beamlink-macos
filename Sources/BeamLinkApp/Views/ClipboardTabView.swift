@@ -1,37 +1,8 @@
 import AppKit
 import BeamClipCore
+import BeamClipUI
 import BeamPlatform
-import ImageIO
 import SwiftUI
-
-@MainActor
-private enum EmbeddedClipImageCache {
-    static let cache: NSCache<NSString, NSImage> = {
-        let c = NSCache<NSString, NSImage>()
-        c.countLimit = 60
-        return c
-    }()
-
-    static func image(for url: URL, maxPixelSize: CGFloat) -> NSImage? {
-        let key = "\(url.path)|\(Int(maxPixelSize))" as NSString
-        if let hit = cache.object(forKey: key) { return hit }
-        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else {
-            return NSImage(contentsOf: url)
-        }
-        let opts: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
-        ]
-        if let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) {
-            let img = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
-            cache.setObject(img, forKey: key)
-            return img
-        }
-        return NSImage(contentsOf: url)
-    }
-}
 
 /// Embedded BeamClip history, pins, and Vision OCR manager right inside BeamLink.
 /// Shares `~/.config/BeamClip/` with the standalone BeamClip app so both stay in sync.
@@ -109,20 +80,16 @@ public struct ClipboardTabView: View {
                     List(visibleItems, selection: $selectedID) { item in
                         HStack(spacing: 8) {
                             if item.kind == .image,
-                               let url = store.imageURL(for: item),
-                               let img = EmbeddedClipImageCache.image(for: url, maxPixelSize: 120) {
-                                Image(nsImage: img)
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fit)
+                               let url = store.imageURL(for: item) {
+                                ClipThumbnail(url: url, maxPixelSize: 120, cornerRadius: 4)
                                     .frame(width: 44, height: 32)
-                                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                             } else {
                                 Image(systemName: item.kind == .file ? "doc.fill" : "doc.on.clipboard")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .frame(width: 20)
                             }
-                            Text(item.displayTitle.replacingOccurrences(of: "\n", with: " "))
+                            Text(item.displayTitle.clippedForDisplay(300).replacingOccurrences(of: "\n", with: " "))
                                 .font(.caption)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
@@ -163,20 +130,16 @@ public struct ClipboardTabView: View {
                 if let item = selectedItem {
                     VStack(alignment: .leading, spacing: 10) {
                         if item.kind == .image,
-                           let url = store.imageURL(for: item),
-                           let img = EmbeddedClipImageCache.image(for: url, maxPixelSize: 520) {
-                            Image(nsImage: img)
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
+                           let url = store.imageURL(for: item) {
+                            ClipThumbnail(url: url, maxPixelSize: 520, cornerRadius: 8)
                                 .frame(maxWidth: .infinity, maxHeight: 190)
-                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
                             if let ocr = item.ocrText, !ocr.isEmpty {
                                 Text("EXTRACTED OCR TEXT")
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(.secondary)
                                 ScrollView {
-                                    Text(ocr)
+                                    Text(ocr.clippedForDisplay(5_000))
                                         .font(.caption)
                                         .textSelection(.enabled)
                                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -184,7 +147,7 @@ public struct ClipboardTabView: View {
                             }
                         } else {
                             ScrollView {
-                                Text(item.text ?? item.filePaths.joined(separator: "\n"))
+                                Text((item.text ?? item.filePaths.joined(separator: "\n")).clippedForDisplay(5_000))
                                     .font(.caption)
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)

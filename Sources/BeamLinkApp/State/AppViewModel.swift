@@ -156,6 +156,12 @@ public final class AppViewModel: ObservableObject {
                 self?.sendSms(to: sender, body: body)
             }
         }
+        notifications.onCopyCodeRequested = { [weak self] code in
+            Task { @MainActor [weak self] in
+                self?.clipboardWriter.writeText(code)
+                self?.lastFeedback = "Code copied."
+            }
+        }
         notifications.requestAuthorizationIfPossible()
         wireScreenShareCallbacks()
         clipboardMonitor.start()

@@ -1,4 +1,5 @@
 import AppKit
+import BeamCore
 import Foundation
 import IOKit.pwr_mgt
 import UserNotifications
@@ -16,6 +17,8 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
     public static let callRejectActionId = "CALL_REJECT"
     public static let smsCategoryId = "BEAMLINK_SMS"
     public static let smsReplyActionId = "SMS_REPLY"
+    public static let codeCategoryId = "BEAMLINK_CODE"
+    public static let copyCodeActionId = "COPY_CODE"
 
     private let isAppBundle: Bool
     private var ringTimer: Timer?
@@ -26,6 +29,7 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
     public var onOpenMirroredNotification: (@Sendable () -> Void)?
     public var onCallActionRequested: (@Sendable (String) -> Void)?
     public var onSmsReplyRequested: (@Sendable (String, String) -> Void)?
+    public var onCopyCodeRequested: (@Sendable (String) -> Void)?
 
     public override init() {
         self.isAppBundle = Bundle.main.bundleURL.pathExtension.lowercased() == "app"
@@ -148,7 +152,17 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
             intentIdentifiers: [],
             options: []
         )
-        center.setNotificationCategories([pingCategory, mirrorCategory, callCategory, smsCategory])
+        // Keep this to a single action: macOS then shows it as a direct button
+        // on the banner instead of hiding it behind the "Options" menu.
+        let codeCategory = UNNotificationCategory(
+            identifier: Self.codeCategoryId,
+            actions: [
+                UNNotificationAction(identifier: Self.copyCodeActionId, title: "Copy Code", options: [])
+            ],
+            intentIdentifiers: [],
+            options: []
+        )
+        center.setNotificationCategories([pingCategory, mirrorCategory, callCategory, smsCategory, codeCategory])
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
@@ -198,6 +212,10 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
             if !reply.isEmpty {
                 onSmsReplyRequested?(sender, reply)
             }
+        } else if response.actionIdentifier == Self.copyCodeActionId {
+            if let code = req.content.userInfo["code"] as? String {
+                onCopyCodeRequested?(code)
+            }
         } else if response.actionIdentifier == Self.mirrorDismissActionId {
             // User dismissed the mirrored alert — no action needed.
         } else if req.content.userInfo["isMirrored"] as? Bool == true ||
@@ -243,6 +261,7 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         content.body = body
         content.categoryIdentifier = Self.smsCategoryId
         content.userInfo = ["smsSender": sender]
+        attachCopyCodeAction(to: content)
         content.sound = .default
         let req = UNNotificationRequest(
             identifier: "sms-\(id)",
@@ -252,6 +271,13 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
     }
 
+    /// Swaps in the "Copy Code" button when the text contains a verification code.
+    private func attachCopyCodeAction(to content: UNMutableNotificationContent) {
+        guard let code = VerificationCodeDetector.detect(in: content.body, title: content.title) else { return }
+        content.categoryIdentifier = Self.codeCategoryId
+        content.userInfo["code"] = code
+    }
+
     public func notifyMirrored(id: String? = nil, title: String, body: String, appName: String, iconPngData: Data? = nil) {
         guard isAppBundle else { return }
         let content = UNMutableNotificationContent()
@@ -259,6 +285,7 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
         content.body = body
         content.categoryIdentifier = Self.mirrorCategoryId
         content.userInfo = ["isMirrored": true, "appName": appName]
+        attachCopyCodeAction(to: content)
         if let iconPngData, !iconPngData.isEmpty {
             let tmpURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent("beamlink-appicon-\(UUID().uuidString.lowercased()).png")
